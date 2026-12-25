@@ -26,7 +26,7 @@ Tender intelligence, qualification, bid preparation, and rival analytics platfor
 - **Phase 1 — Never Miss**
   - [x] **Step 1.1:** App shell, Light/Dark YURAPC theme, Command Search, IST/INR formatters, 7-role locks, Source Plug-in switches with Lawyer Gate, Audit Log + CSV export, Free AI/OCR Router blueprint, Phase 1 SQL schema & 14 automated tests.
   - [x] **Step 1.2:** CSV, PDF & Alert Email intake + Licensed Feed adapter + Portal/Bid-Number deduplication.
-  - [ ] **Step 1.3:** Corrigenda Before/After diff + Explainable Matching engine.
+  - [x] **Step 1.3:** Corrigenda Before/After diff + Explainable Matching engine.
   - [ ] **Step 1.4:** 10-stage Pipeline board/list (with mandatory skip reason) + filters, saved views, exports.
   - [ ] **Step 1.5:** 7d / 3d / 24h IST deadline alerts, Home Action Center, Daily Health Report with red failed-source alert.
 - **Phase 2 — Qualify:** Product catalogue (`YD100`, `YA100`, `YW100`, `YM100`, `YT100`), Document Vault, Python OCR + JSON AI extraction, `GO / FIX / NO-GO` matrix, restrictive clauses & representations, urgent buyer clarifications.

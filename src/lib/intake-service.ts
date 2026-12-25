@@ -5,6 +5,8 @@ import {
   deduplicateTenderBatch,
   type NormalizedTenderInput,
 } from "./ingestion";
+import { DEFAULT_MATCHING_PROFILE, evaluateTenderMatch } from "./matching";
+import { loadMatchingProfile } from "./matching-store";
 import type { AuthenticatedProfile } from "./server-auth";
 
 export interface SourceRow {
@@ -153,29 +155,57 @@ export async function runTenderIntakeBatch(params: {
     new Set(existingMap.keys())
   );
 
-  // 3. Insert unique new tenders
+  // 3. Evaluate explainable match rules & insert unique new tenders
+  let matchingProfile = DEFAULT_MATCHING_PROFILE;
+  try {
+    matchingProfile = await loadMatchingProfile(admin);
+  } catch {
+    matchingProfile = DEFAULT_MATCHING_PROFILE;
+  }
+
+  let matchedNewCount = 0;
+  let ignoredNewCount = 0;
   let insertedTenders: IntakeExecutionSummary["insertedTenders"] = [];
   if (uniqueToInsert.length > 0) {
-    const insertPayload = uniqueToInsert.map((item) => ({
-      portal_name: item.portalName.trim(),
-      bid_number: item.bidNumber.trim(),
-      title: item.title.trim(),
-      buyer_name: item.buyerName.trim(),
-      department_name: item.departmentName ?? null,
-      state_code: item.stateCode ?? null,
-      category: item.category ?? null,
-      estimated_value_inr: item.estimatedValueInr ?? null,
-      emd_amount_inr: item.emdAmountInr ?? null,
-      published_at: item.publishedAt ?? null,
-      closing_at: item.closingAt,
-      stage: "New",
-      match_status: "needs_review",
-      match_score: 0,
-      match_reasons: [{ source: sourceKey, note: "Imported in Step 1.2; pending Step 1.3 match score." }],
-      source_id: source.id,
-      owner_id: profile.userId,
-      is_sample_data: Boolean(item.isSampleData),
-    }));
+    const insertPayload = uniqueToInsert.map((item) => {
+      const match = evaluateTenderMatch(
+        {
+          title: item.title,
+          category: item.category,
+          stateCode: item.stateCode,
+          buyerName: item.buyerName,
+          departmentName: item.departmentName,
+        },
+        matchingProfile
+      );
+      if (match.matchStatus === "ignored") {
+        ignoredNewCount += 1;
+      } else {
+        matchedNewCount += 1;
+      }
+
+      return {
+        portal_name: item.portalName.trim(),
+        bid_number: item.bidNumber.trim(),
+        title: item.title.trim(),
+        buyer_name: item.buyerName.trim(),
+        department_name: item.departmentName ?? null,
+        state_code: item.stateCode ?? null,
+        category: item.category ?? null,
+        estimated_value_inr: item.estimatedValueInr ?? null,
+        emd_amount_inr: item.emdAmountInr ?? null,
+        published_at: item.publishedAt ?? null,
+        closing_at: item.closingAt,
+        stage: "New",
+        match_status: match.matchStatus,
+        match_score: match.matchScore,
+        match_reasons: match.reasons,
+        matched_products: match.matchedProducts,
+        source_id: source.id,
+        owner_id: profile.userId,
+        is_sample_data: Boolean(item.isSampleData),
+      };
+    });
 
     const { data: inserted, error: insertErr } = await admin
       .from("tenders")
@@ -253,9 +283,9 @@ export async function runTenderIntakeBatch(params: {
       finished_at: nowIso,
       status: "succeeded",
       received_count: candidates.length + invalidCount,
-      matched_count: insertedTenders.length,
+      matched_count: matchedNewCount,
       duplicate_count: duplicatesSkipped.length,
-      ignored_count: invalidCount,
+      ignored_count: invalidCount + ignoredNewCount,
       failed_count: 0,
       triggered_by: profile.userId,
     })
@@ -294,7 +324,7 @@ export async function runTenderIntakeBatch(params: {
     receivedCount: candidates.length + invalidCount,
     insertedCount: insertedTenders.length,
     duplicateCount: duplicatesSkipped.length,
-    ignoredCount: invalidCount,
+    ignoredCount: invalidCount + ignoredNewCount,
     insertedTenders,
     duplicatesSkipped,
   };

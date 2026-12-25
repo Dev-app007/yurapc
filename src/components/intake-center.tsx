@@ -4,23 +4,34 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
+  FileDiff,
   FileSpreadsheet,
   FileText,
   Lock,
   Mail,
   Radio,
   ShieldAlert,
+  SlidersHorizontal,
+  Sparkles,
   Upload,
 } from "lucide-react";
+import { computeCorrigendumDiff, type TenderSnapshot } from "@/lib/corrigenda";
 import { parseAlertEmail, parseTenderCsv } from "@/lib/ingestion";
+import {
+  DEFAULT_MATCHING_PROFILE,
+  parseCommaList,
+  type MatchReason,
+  type MatchingProfileConfig,
+} from "@/lib/matching";
 import { formatInrLakhCrore, formatIstDateTime } from "@/lib/formatters";
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-type IntakeTab = "csv" | "email" | "pdf" | "feed";
+type IntakeTab = "csv" | "email" | "pdf" | "feed" | "corrigenda" | "matching";
 
 interface LiveTenderRow {
   id: number;
@@ -28,11 +39,18 @@ interface LiveTenderRow {
   bid_number: string;
   title: string;
   buyer_name: string;
+  department_name?: string | null;
   state_code: string | null;
   category: string | null;
   estimated_value_inr: number | null;
+  emd_amount_inr?: number | null;
   closing_at: string;
   stage: string;
+  match_status: "matched" | "ignored" | "needs_review";
+  match_score: number;
+  match_reasons: MatchReason[];
+  matched_products: string[];
+  corrigendum_count: number;
   is_sample_data: boolean;
   created_at: string;
 }
@@ -49,10 +67,24 @@ interface LiveIntakeRunRow {
   tender_sources?: { source_key: string; display_name: string } | null;
 }
 
+interface LiveCorrigendumRow {
+  id: number;
+  tender_id: number;
+  corrigendum_number: string;
+  issued_at: string;
+  summary: string;
+  before_snapshot: TenderSnapshot;
+  after_snapshot: TenderSnapshot;
+  changed_fields: string[];
+  reviewed_at: string | null;
+  tenders?: { portal_name: string; bid_number: string; title: string } | null;
+}
+
 const SAMPLE_CSV_WITH_DUPLICATE = [
   "portal_name,bid_number,title,buyer_name,state,category,estimated_value,emd_amount,closing_date,is_sample",
   'Sample GeM,SAMPLE-GEM-2026-001,"[SAMPLE DATA] Supply of 80 YD100 Desktops (Tower)",Maharashtra Higher Education Dept,MH,Desktop Computers,48.50 L,97000,30-12-2026 17:00,true',
   'Sample CPPP,SAMPLE-CPPP-2026-014,"[SAMPLE DATA] YW100 Workstations for Engineering Lab",Sample PSU R&D Centre,KA,Workstations,1.65 Cr,330000,04-01-2027 15:00,true',
+  'Sample GeM,SAMPLE-GEM-2026-099,"[SAMPLE DATA] Annual Supply of Printer Toner and Cartridge",Sample District Office,MH,Consumables,4.20 L,8500,02-01-2027 16:00,true',
   'Sample GeM,SAMPLE-GEM-2026-001,"[SAMPLE DATA] Duplicate Row Should Be Blocked",Maharashtra Higher Education Dept,MH,Desktop Computers,48.50 L,97000,30-12-2026 17:00,true',
 ].join("\n");
 
@@ -86,6 +118,33 @@ export function IntakeCenter() {
   const [pdfValue, setPdfValue] = useState("18.50 L");
   const [pdfClosing, setPdfClosing] = useState("2027-01-08 17:00");
 
+  // Corrigendum form state
+  const [corrTenderId, setCorrTenderId] = useState<number | "">("");
+  const [corrNumber, setCorrNumber] = useState("CORR-01");
+  const [corrSummary, setCorrSummary] = useState(
+    "[SAMPLE DATA] Extended closing date by 5 days and revised quantity value."
+  );
+  const [corrClosingIst, setCorrClosingIst] = useState("09-01-2027 17:30");
+  const [corrValue, setCorrValue] = useState("54.00 L");
+  const [corrTitle, setCorrTitle] = useState("");
+
+  // Editable matching profile state
+  const [categoriesText, setCategoriesText] = useState(
+    DEFAULT_MATCHING_PROFILE.targetCategories.join(", ")
+  );
+  const [includeText, setIncludeText] = useState(
+    DEFAULT_MATCHING_PROFILE.includeKeywords.join(", ")
+  );
+  const [excludeText, setExcludeText] = useState(
+    DEFAULT_MATCHING_PROFILE.excludeKeywords.join(", ")
+  );
+  const [preferredStatesText, setPreferredStatesText] = useState(
+    DEFAULT_MATCHING_PROFILE.preferredStates.join(", ")
+  );
+  const [excludedStatesText, setExcludedStatesText] = useState(
+    DEFAULT_MATCHING_PROFILE.excludedStates.join(", ")
+  );
+
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
     tone: "go" | "fix" | "nogo";
@@ -95,6 +154,8 @@ export function IntakeCenter() {
 
   const [tenders, setTenders] = useState<LiveTenderRow[]>([]);
   const [intakeRuns, setIntakeRuns] = useState<LiveIntakeRunRow[]>([]);
+  const [corrigenda, setCorrigenda] = useState<LiveCorrigendumRow[]>([]);
+  const [matchFilter, setMatchFilter] = useState<"all" | "matched" | "ignored" | "needs_review">("all");
 
   const loadLiveTenders = useCallback(() => {
     if (!liveUser) return;
@@ -102,8 +163,26 @@ export function IntakeCenter() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
-        setTenders(data.tenders ?? []);
+        const rows: LiveTenderRow[] = data.tenders ?? [];
+        setTenders(rows);
         setIntakeRuns(data.intakeRuns ?? []);
+        setCorrigenda(data.corrigenda ?? []);
+        setCorrTenderId((prev) => (prev === "" && rows.length > 0 ? rows[0].id : prev));
+      })
+      .catch(() => {
+        // Silent fallback
+      });
+
+    fetch("/api/matching/rules")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const cfg = data?.config as MatchingProfileConfig | undefined;
+        if (!cfg) return;
+        setCategoriesText(cfg.targetCategories.join(", "));
+        setIncludeText(cfg.includeKeywords.join(", "));
+        setExcludeText(cfg.excludeKeywords.join(", "));
+        setPreferredStatesText(cfg.preferredStates.join(", "));
+        setExcludedStatesText(cfg.excludedStates.join(", "));
       })
       .catch(() => {
         // Silent fallback
@@ -120,6 +199,11 @@ export function IntakeCenter() {
     [emailSubject, emailBody]
   );
 
+  const filteredTenders = useMemo(() => {
+    if (matchFilter === "all") return tenders;
+    return tenders.filter((t) => t.match_status === matchFilter);
+  }, [tenders, matchFilter]);
+
   if (role === "si_partner") {
     return (
       <Card>
@@ -129,7 +213,7 @@ export function IntakeCenter() {
             <span>SI Partner Isolation Active</span>
           </Badge>
           <p className="text-sm text-[var(--text-secondary)]">
-            Tender intake tools are available only to YURAPC internal staff.
+            Tender intake, matching, and corrigenda tools are available only to YURAPC internal staff.
           </p>
         </CardContent>
       </Card>
@@ -168,9 +252,7 @@ export function IntakeCenter() {
     setFeedback({
       tone: "go",
       title: `CSV Imported: ${data.insertedCount} added, ${data.duplicateCount} duplicate(s) blocked`,
-      details: (data.duplicatesSkipped ?? []).map(
-        (d: { reason: string }) => d.reason
-      ),
+      details: (data.duplicatesSkipped ?? []).map((d: { reason: string }) => d.reason),
     });
     loadLiveTenders();
   };
@@ -286,33 +368,123 @@ export function IntakeCenter() {
     loadLiveTenders();
   };
 
+  const handleRecordCorrigendum = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!corrTenderId) {
+      setFeedback({
+        tone: "nogo",
+        title: "Import at least one tender first before recording a corrigendum.",
+        details: [],
+      });
+      return;
+    }
+
+    setBusy(true);
+    setFeedback(null);
+    const res = await fetch("/api/corrigenda", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tenderId: Number(corrTenderId),
+        corrigendumNumber: corrNumber,
+        summary: corrSummary,
+        newClosingIst: corrClosingIst || undefined,
+        newEstimatedValue: corrValue || undefined,
+        newTitle: corrTitle || undefined,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+
+    if (!res.ok) {
+      setFeedback({
+        tone: "nogo",
+        title: data.error ?? "Failed to record corrigendum",
+        details: [],
+      });
+      return;
+    }
+
+    setFeedback({
+      tone: "go",
+      title: `Corrigendum ${corrNumber} recorded with Before/After snapshot & alert created!`,
+      details: [],
+    });
+    loadLiveTenders();
+  };
+
+  const handleReviewCorrigendum = async (id: number) => {
+    setBusy(true);
+    const res = await fetch(`/api/corrigenda/${id}/review`, { method: "POST" });
+    setBusy(false);
+    if (res.ok) {
+      loadLiveTenders();
+    }
+  };
+
+  const handleSaveMatchingRules = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setFeedback(null);
+    const res = await fetch("/api/matching/rules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetCategories: parseCommaList(categoriesText),
+        includeKeywords: parseCommaList(includeText),
+        excludeKeywords: parseCommaList(excludeText),
+        preferredStates: parseCommaList(preferredStatesText),
+        excludedStates: parseCommaList(excludedStatesText),
+        rescoreExisting: true,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+
+    if (!res.ok) {
+      setFeedback({
+        tone: "nogo",
+        title: data.error ?? "Could not save matching rules",
+        details: [],
+      });
+      return;
+    }
+
+    setFeedback({
+      tone: "go",
+      title: `Matching Rules saved & ${data.rescoredCount ?? 0} tender(s) re-evaluated with updated explanations!`,
+      details: [],
+    });
+    loadLiveTenders();
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">
-            Tender Intake Center &amp; Duplicate Blocker
+            Tender Intake, Explainable Matching &amp; Corrigenda Center
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Import tenders via CSV, PDF, forwarded alert emails, or a licensed feed. Duplicates are
-            automatically blocked by <strong>Portal + Bid Number</strong>.
+            Import tenders, block duplicates by <strong>Portal + Bid Number</strong>, inspect{" "}
+            <strong>why each tender matched</strong>, and view{" "}
+            <strong>Before/After Corrigendum diffs</strong>.
           </p>
         </div>
         <Badge variant="gold">
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          <span>Phase 1 • Step 1.2 Live</span>
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>Phase 1 • Step 1.3 Live</span>
         </Badge>
       </div>
 
       {!liveUser && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
           <span>
-            You can preview CSV &amp; email parsing right here, and{" "}
-            <strong>sign in as demo5@arthafinai.com</strong> to save imports directly into your
-            Mumbai Supabase database.
+            Connect or enable Direct Access to save imports, matching rules, and corrigenda into
+            Supabase.
           </span>
           <Link href="/login">
-            <Button size="sm">Sign In at /login</Button>
+            <Button size="sm">Check Login / Access</Button>
           </Link>
         </div>
       )}
@@ -344,7 +516,7 @@ export function IntakeCenter() {
         </div>
       )}
 
-      {/* Source Tabs */}
+      {/* Multi-Function Tabs */}
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center gap-2">
           <Button
@@ -361,7 +533,7 @@ export function IntakeCenter() {
             onClick={() => setActiveTab("email")}
           >
             <Mail className="h-4 w-4" />
-            Forwarded Alert Email
+            Alert Email
           </Button>
           <Button
             size="sm"
@@ -377,7 +549,23 @@ export function IntakeCenter() {
             onClick={() => setActiveTab("feed")}
           >
             <Radio className="h-4 w-4" />
-            Licensed Feed Adapter
+            Licensed Feed
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === "corrigenda" ? "primary" : "secondary"}
+            onClick={() => setActiveTab("corrigenda")}
+          >
+            <FileDiff className="h-4 w-4" />
+            Corrigenda Diff ({corrigenda.length})
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === "matching" ? "primary" : "secondary"}
+            onClick={() => setActiveTab("matching")}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Matching Rules
           </Button>
         </CardHeader>
 
@@ -400,7 +588,7 @@ export function IntakeCenter() {
                   variant="ghost"
                   onClick={() => setCsvText(SAMPLE_CSV_WITH_DUPLICATE)}
                 >
-                  Load [SAMPLE DATA] CSV (includes 1 duplicate)
+                  Load [SAMPLE DATA] CSV (Matched + Ignored + Duplicate)
                 </Button>
               </div>
 
@@ -583,21 +771,261 @@ export function IntakeCenter() {
               </div>
             </div>
           )}
+
+          {activeTab === "corrigenda" && (
+            <div className="flex flex-col gap-5">
+              <form onSubmit={handleRecordCorrigendum} className="grid gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold">Target Tender</span>
+                  <select
+                    value={corrTenderId}
+                    onChange={(e) => setCorrTenderId(Number(e.target.value))}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  >
+                    {tenders.length === 0 ? (
+                      <option value="">Import a tender first (CSV / Email tab)</option>
+                    ) : (
+                      tenders.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.portal_name} • {t.bid_number} — {t.title.slice(0, 45)}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold">Corrigendum Number</span>
+                  <input
+                    type="text"
+                    required
+                    value={corrNumber}
+                    onChange={(e) => setCorrNumber(e.target.value)}
+                    placeholder="e.g. CORR-01"
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="col-span-full flex flex-col gap-1 text-xs">
+                  <span className="font-semibold">Amendment Summary</span>
+                  <input
+                    type="text"
+                    required
+                    value={corrSummary}
+                    onChange={(e) => setCorrSummary(e.target.value)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold">New Closing Date &amp; Time (IST)</span>
+                  <input
+                    type="text"
+                    value={corrClosingIst}
+                    onChange={(e) => setCorrClosingIst(e.target.value)}
+                    placeholder="DD-MM-YYYY HH:mm"
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold">New Estimated Value (INR / L / Cr)</span>
+                  <input
+                    type="text"
+                    value={corrValue}
+                    onChange={(e) => setCorrValue(e.target.value)}
+                    placeholder="e.g. 54.00 L"
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="col-span-full flex flex-col gap-1 text-xs">
+                  <span className="font-semibold">New Title (optional — leave blank to keep current)</span>
+                  <input
+                    type="text"
+                    value={corrTitle}
+                    onChange={(e) => setCorrTitle(e.target.value)}
+                    placeholder="Optional revised tender title"
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  />
+                </label>
+                <div className="col-span-full flex justify-end">
+                  <Button type="submit" disabled={busy || !liveUser || tenders.length === 0}>
+                    {busy ? "Recording..." : "Save Corrigendum & Capture Before/After"}
+                  </Button>
+                </div>
+              </form>
+
+              {/* Before/After Side-by-Side Diff Cards */}
+              {corrigenda.length > 0 && (
+                <div className="flex flex-col gap-3">
+                  <h3 className="text-sm font-semibold">
+                    Corrigenda History &amp; Before / After Diffs
+                  </h3>
+                  {corrigenda.map((c) => {
+                    const { diffs } = computeCorrigendumDiff(c.before_snapshot, c.after_snapshot);
+                    return (
+                      <div
+                        key={c.id}
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="gold">
+                              <FileDiff className="h-3 w-3" />
+                              <span>{c.corrigendum_number}</span>
+                            </Badge>
+                            <span className="text-xs font-semibold">
+                              {c.tenders?.portal_name} • {c.tenders?.bid_number}
+                            </span>
+                            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                              {formatIstDateTime(c.issued_at)}
+                            </span>
+                          </div>
+                          {c.reviewed_at ? (
+                            <Badge variant="go">
+                              <CheckCircle2 className="h-3 w-3" />
+                              <span>Reviewed ({formatIstDateTime(c.reviewed_at)})</span>
+                            </Badge>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() => handleReviewCorrigendum(c.id)}
+                            >
+                              Mark Reviewed
+                            </Button>
+                          )}
+                        </div>
+                        <p className="mt-2 text-xs text-[var(--text-secondary)]">{c.summary}</p>
+                        <div className="mt-3 overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                          <table className="w-full text-left text-xs">
+                            <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-[11px] uppercase text-[var(--text-secondary)]">
+                              <tr>
+                                <th className="px-3 py-2">Changed Field</th>
+                                <th className="px-3 py-2">Before</th>
+                                <th className="px-3 py-2">After</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--border-subtle)]">
+                              {diffs.map((d) => (
+                                <tr key={d.field}>
+                                  <td className="px-3 py-2 font-semibold">{d.label}</td>
+                                  <td className="px-3 py-2 text-[var(--status-nogo)] line-through">
+                                    {d.beforeValue}
+                                  </td>
+                                  <td className="px-3 py-2 font-semibold text-[var(--status-go)]">
+                                    <span className="inline-flex items-center gap-1">
+                                      <ArrowRight className="h-3 w-3" />
+                                      {d.afterValue}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "matching" && (
+            <form onSubmit={handleSaveMatchingRules} className="grid gap-3 sm:grid-cols-2">
+              <label className="col-span-full flex flex-col gap-1 text-xs">
+                <span className="font-semibold">
+                  Target Product Categories (comma-separated)
+                </span>
+                <input
+                  type="text"
+                  value={categoriesText}
+                  onChange={(e) => setCategoriesText(e.target.value)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="col-span-full flex flex-col gap-1 text-xs">
+                <span className="font-semibold">
+                  Include Keywords (matches YD100, YA100, YW100, YM100, YT100, etc.)
+                </span>
+                <textarea
+                  rows={2}
+                  value={includeText}
+                  onChange={(e) => setIncludeText(e.target.value)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 text-sm"
+                />
+              </label>
+              <label className="col-span-full flex flex-col gap-1 text-xs">
+                <span className="font-semibold">
+                  Exclusion Keywords (auto-marks matching tenders as Ignored)
+                </span>
+                <textarea
+                  rows={2}
+                  value={excludeText}
+                  onChange={(e) => setExcludeText(e.target.value)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 text-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold">Priority States (comma-separated codes)</span>
+                <input
+                  type="text"
+                  value={preferredStatesText}
+                  onChange={(e) => setPreferredStatesText(e.target.value)}
+                  placeholder="MH, KA, DL, GJ"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold">Excluded States (auto-ignore)</span>
+                <input
+                  type="text"
+                  value={excludedStatesText}
+                  onChange={(e) => setExcludedStatesText(e.target.value)}
+                  placeholder="Leave blank for All-India"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                />
+              </label>
+              <div className="col-span-full flex justify-end">
+                <Button type="submit" disabled={busy || !liveUser}>
+                  {busy ? "Saving & Re-Scoring..." : "Save Rules & Re-Score All Tenders"}
+                </Button>
+              </div>
+            </form>
+          )}
         </CardContent>
       </Card>
 
-      {/* Live Imported Tenders Table */}
+      {/* Live Imported Tenders Table with Explainable Match Reasons */}
       <Card>
-        <CardHeader>
-          <CardTitle>Imported Tenders in Supabase ({tenders.length})</CardTitle>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>
+            Imported Tenders &amp; Match Explanations ({filteredTenders.length})
+          </CardTitle>
+          <div className="flex flex-wrap gap-1.5">
+            {(["all", "matched", "needs_review", "ignored"] as const).map((status) => (
+              <Button
+                key={status}
+                size="sm"
+                variant={matchFilter === status ? "primary" : "secondary"}
+                onClick={() => setMatchFilter(status)}
+              >
+                {status === "all"
+                  ? "All"
+                  : status === "matched"
+                  ? "Matched"
+                  : status === "needs_review"
+                  ? "Needs Review"
+                  : "Ignored"}
+              </Button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
-          {tenders.length === 0 ? (
+          {filteredTenders.length === 0 ? (
             <div className="flex items-center gap-2 p-5 text-sm text-[var(--text-secondary)]">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>
-                No tenders in Supabase yet. Sign in at /login and import the sample CSV or Alert
-                Email above to test live deduplication!
+                No tenders matching this filter yet. Click &ldquo;Import CSV to Supabase&rdquo;
+                above to test matching, exclusions, and deduplication!
               </span>
             </div>
           ) : (
@@ -605,36 +1033,81 @@ export function IntakeCenter() {
               <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-xs uppercase text-[var(--text-secondary)]">
                 <tr>
                   <th className="px-4 py-2.5">Portal &amp; Bid Number</th>
-                  <th className="px-4 py-2.5">Title &amp; Buyer</th>
+                  <th className="px-4 py-2.5">Title, Models &amp; Why It Matched</th>
+                  <th className="px-4 py-2.5">Match Score</th>
                   <th className="px-4 py-2.5">Est. Value</th>
                   <th className="px-4 py-2.5">Closing (IST)</th>
-                  <th className="px-4 py-2.5">Stage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {tenders.map((t) => (
-                  <tr key={t.id} className="hover:bg-[var(--bg-muted)]/40">
-                    <td className="px-4 py-2.5 text-xs">
+                {filteredTenders.map((t) => (
+                  <tr key={t.id} className="align-top hover:bg-[var(--bg-muted)]/40">
+                    <td className="px-4 py-3 text-xs">
                       <p className="font-semibold">{t.portal_name}</p>
                       <p className="font-mono text-[var(--text-secondary)]">{t.bid_number}</p>
+                      {t.corrigendum_count > 0 && (
+                        <Badge variant="gold" className="mt-1">
+                          <FileDiff className="h-3 w-3" />
+                          <span>{t.corrigendum_count} Corrigenda</span>
+                        </Badge>
+                      )}
                     </td>
-                    <td className="px-4 py-2.5 text-xs">
+                    <td className="px-4 py-3 text-xs">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold">{t.title}</span>
                         {t.is_sample_data && <Badge variant="gold">[SAMPLE DATA]</Badge>}
                       </div>
-                      <p className="text-[var(--text-secondary)]">
-                        {t.buyer_name} {t.state_code ? `• ${t.state_code}` : ""}
+                      <p className="mt-0.5 text-[var(--text-secondary)]">
+                        {t.buyer_name} {t.state_code ? `• ${t.state_code}` : ""}{" "}
+                        {t.category ? `• ${t.category}` : ""}
                       </p>
+                      {Array.isArray(t.matched_products) && t.matched_products.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {t.matched_products.map((prod) => (
+                            <Badge key={prod} variant="brand">
+                              <span>Model: {prod}</span>
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                      {Array.isArray(t.match_reasons) && t.match_reasons.length > 0 && (
+                        <ul className="mt-1.5 space-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                          {t.match_reasons.map((r, idx) => (
+                            <li key={idx}>
+                              • {r.message}{" "}
+                              {r.points > 0 ? (
+                                <span className="font-mono font-semibold text-[var(--status-go)]">
+                                  (+{r.points})
+                                </span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {t.match_status === "matched" ? (
+                        <Badge variant="go">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>Matched ({t.match_score}%)</span>
+                        </Badge>
+                      ) : t.match_status === "needs_review" ? (
+                        <Badge variant="fix">
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                          <span>Needs Review ({t.match_score}%)</span>
+                        </Badge>
+                      ) : (
+                        <Badge variant="neutral">
+                          <ShieldAlert className="h-3.5 w-3.5" />
+                          <span>Ignored</span>
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
                       {formatInrLakhCrore(t.estimated_value_inr)}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
                       {formatIstDateTime(t.closing_at)}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Badge variant="brand">{t.stage}</Badge>
                     </td>
                   </tr>
                 ))}
@@ -657,7 +1130,7 @@ export function IntakeCenter() {
                   <th className="px-4 py-2">When (IST)</th>
                   <th className="px-4 py-2">Source</th>
                   <th className="px-4 py-2">Received</th>
-                  <th className="px-4 py-2">Added</th>
+                  <th className="px-4 py-2">Matched</th>
                   <th className="px-4 py-2">Duplicates Blocked</th>
                   <th className="px-4 py-2">Ignored</th>
                 </tr>
