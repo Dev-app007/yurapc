@@ -53,7 +53,7 @@ async function tryPythonWorkerExtract(params: {
   const workerUrl = (process.env.PYTHON_WORKER_URL || "http://127.0.0.1:8001").replace(/\/$/, "");
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
+    const timer = setTimeout(() => controller.abort(), 25000);
     const res = await fetch(`${workerUrl}/extract`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
