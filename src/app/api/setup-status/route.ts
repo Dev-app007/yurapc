@@ -13,7 +13,8 @@ async function checkTableState(
 ): Promise<{ ready: boolean; count: number }> {
   const { count, error } = await admin
     .from(table)
-    .select("id", { head: true, count: "exact" });
+    .select("id", { count: "exact" })
+    .limit(1);
 
   if (error) {
     return { ready: false, count: 0 };
