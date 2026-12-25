@@ -13,6 +13,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
+  Bell,
   Building2,
   CheckCircle2,
   Clock,
@@ -130,6 +131,7 @@ export function AppShell({
   const [commandOpen, setCommandOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [liveUser, setLiveUser] = useState<LiveUserInfo | null>(null);
+  const [alertCount, setAlertCount] = useState<number>(0);
 
   const previewRole = useSyncExternalStore<UserRole>(
     subscribeStorage,
@@ -179,6 +181,18 @@ export function AppShell({
   useEffect(() => {
     refreshLiveUser();
   }, [refreshLiveUser]);
+
+  useEffect(() => {
+    if (!liveUser || liveUser.role === "si_partner") return;
+    fetch("/api/alerts")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (typeof data?.unacknowledgedCount === "number") {
+          setAlertCount(data.unacknowledgedCount);
+        }
+      })
+      .catch(() => {});
+  }, [liveUser, pathname]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -430,6 +444,21 @@ export function AppShell({
                     </select>
                   </label>
                 </>
+              )}
+
+              {role !== "si_partner" && (
+                <Link
+                  href="/workspace/daily-health"
+                  aria-label="Open alerts and daily health report"
+                  className="relative rounded-lg border border-[var(--border-subtle)] p-2 hover:bg-[var(--bg-muted)]"
+                >
+                  <Bell className="h-4 w-4" />
+                  {alertCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--status-nogo)] px-1 text-[10px] font-bold text-white">
+                      {alertCount}
+                    </span>
+                  )}
+                </Link>
               )}
 
               <button

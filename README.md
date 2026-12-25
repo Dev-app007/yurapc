@@ -28,7 +28,7 @@ Tender intelligence, qualification, bid preparation, and rival analytics platfor
   - [x] **Step 1.2:** CSV, PDF & Alert Email intake + Licensed Feed adapter + Portal/Bid-Number deduplication.
   - [x] **Step 1.3:** Corrigenda Before/After diff + Explainable Matching engine.
   - [x] **Step 1.4:** 10-stage Pipeline board/list (with mandatory skip reason) + filters, saved views, exports.
-  - [ ] **Step 1.5:** 7d / 3d / 24h IST deadline alerts, Home Action Center, Daily Health Report with red failed-source alert.
+  - [x] **Step 1.5:** 7d / 3d / 24h IST deadline alerts, Home Action Center, Daily Health Report with red failed-source alert.
 - **Phase 2 — Qualify:** Product catalogue (`YD100`, `YA100`, `YW100`, `YM100`, `YT100`), Document Vault, Python OCR + JSON AI extraction, `GO / FIX / NO-GO` matrix, restrictive clauses & representations, urgent buyer clarifications.
 - **Phase 3 — Prepare & Price:** Bid workspace, Two-Packet Price-Leak Blocker & ZIP pack, SI Partner Portal, Leadership/Finance-only Pricing Desk.
 - **Phase 4 — Rivals & Results:** Published result importer, Rival Profiles (`n = sample size`), Rejection Library (human-approved rule updates), Post-award & EMD tracker, Leadership dashboard.

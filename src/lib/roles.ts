@@ -106,7 +106,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "daily-health",
     label: "Daily Health Report",
     href: "/workspace/daily-health",
-    phaseBadge: "Phase 1",
+    phaseBadge: "Live",
     section: "workspace",
     roles: ALL_INTERNAL_ROLES,
   },

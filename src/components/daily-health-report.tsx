@@ -1,0 +1,391 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  AlertTriangle,
+  BellRing,
+  CheckCircle2,
+  Download,
+  Lock,
+  RefreshCw,
+  ShieldAlert,
+} from "lucide-react";
+import {
+  buildDailyHealthCsv,
+  toIstDateKey,
+  type DailyHealthReport,
+} from "@/lib/daily-report";
+import { formatIstDateTime } from "@/lib/formatters";
+import { useBidCommandShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+interface AlertItemRow {
+  id: number;
+  alert_type: string;
+  severity: "info" | "warning" | "critical";
+  title: string;
+  detail: string;
+  due_at: string | null;
+  escalated_at: string | null;
+  acknowledged_at: string | null;
+  created_at: string;
+}
+
+export function DailyHealthReportView() {
+  const { role, liveUser } = useBidCommandShell();
+  const [dateIst, setDateIst] = useState<string>(() => toIstDateKey(new Date()));
+  const [report, setReport] = useState<DailyHealthReport | null>(null);
+  const [alerts, setAlerts] = useState<AlertItemRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+
+  const loadAll = useCallback(() => {
+    if (!liveUser) return;
+    Promise.all([
+      fetch(`/api/reports/daily?dateIst=${encodeURIComponent(dateIst)}`).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch("/api/alerts").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([rData, aData]) => {
+        if (rData?.report) setReport(rData.report);
+        if (aData?.alerts) setAlerts(aData.alerts);
+      })
+      .catch(() => {});
+  }, [liveUser, dateIst]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  if (role === "si_partner") {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-3 py-8">
+          <Badge variant="nogo">
+            <Lock className="h-3.5 w-3.5" />
+            <span>SI Partner Isolation Active</span>
+          </Badge>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Daily intake health &amp; internal deadline alerts are only visible to YURAPC staff.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const runAlertSweep = async () => {
+    setBusy(true);
+    setBannerMsg(null);
+    const res = await fetch("/api/alerts/sync", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (res.ok) {
+      setBannerMsg(
+        `Checked ${data.evaluatedOpenTenders} open tender(s): generated ${data.createdDeadlineAlerts} new closing alert(s) and ${data.createdSourceAlerts} source alert(s).`
+      );
+      loadAll();
+    }
+  };
+
+  const toggleSimulatedFailure = async (action: "simulate" | "clear") => {
+    setBusy(true);
+    setBannerMsg(null);
+    const res = await fetch("/api/reports/daily/test-failure", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    setBusy(false);
+    if (res.ok) {
+      setBannerMsg(
+        action === "simulate"
+          ? "[SAMPLE TEST] Simulated a failed source so you can verify the Red Alert banner."
+          : "Cleared test source failure — source marked Healthy again."
+      );
+      loadAll();
+    }
+  };
+
+  const acknowledgeAlert = async (id: number) => {
+    setBusy(true);
+    await fetch(`/api/alerts/${id}/acknowledge`, { method: "POST" });
+    setBusy(false);
+    loadAll();
+  };
+
+  const exportCsv = () => {
+    if (!report) return;
+    const csv = buildDailyHealthCsv(report);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `bidcommand-daily-health-${report.dateIst}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">
+            Daily Intake Health Report &amp; Closing Alerts
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Daily IST summary of received, matched, ignored, and failed sources, plus 7d / 3d /
+            24h deadline alerts with escalation.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            aria-label="IST Report Date"
+            value={dateIst}
+            onChange={(e) => setDateIst(e.target.value)}
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
+          />
+          <Button size="sm" onClick={runAlertSweep} disabled={busy || !liveUser}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Run 7d/3d/24h Alert Check</span>
+          </Button>
+          <Button size="sm" variant="secondary" onClick={exportCsv} disabled={!report}>
+            <Download className="h-3.5 w-3.5" />
+            <span>Export CSV</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Prominent Red Failed-Source Alert Banner */}
+      {report?.hasRedAlert && (
+        <div
+          role="alert"
+          className="flex flex-col justify-between gap-3 rounded-xl border-2 border-[var(--status-nogo)] bg-[var(--status-nogo-bg)] p-4 text-[var(--status-nogo)] sm:flex-row sm:items-center"
+        >
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <p className="text-sm font-bold">
+                RED ALERT: Failed Source Detected ({report.failedSources.length} failed source(s),{" "}
+                {report.failedRunsCount} failed run(s) on {report.dateIst} IST)
+              </p>
+              <p className="mt-0.5 text-xs">
+                {report.failedSources
+                  .map((s) => `${s.display_name}: ${s.last_error_message ?? "Error"}`)
+                  .join(" • ") || "Check the Failed Intake Runs table below."}
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={busy}
+            onClick={() => toggleSimulatedFailure("clear")}
+          >
+            Mark Source Healthy &amp; Clear Alert
+          </Button>
+        </div>
+      )}
+
+      {bannerMsg && (
+        <div className="flex items-center gap-2 rounded-xl border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/10 px-4 py-2.5 text-xs font-medium text-[var(--brand-blue)]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{bannerMsg}</span>
+        </div>
+      )}
+
+      {/* KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Received ({dateIst} IST)</p>
+            <p className="mt-1 text-2xl font-bold">{report?.totalReceived ?? 0}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Matched Tenders</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--status-go)]">
+              {report?.totalMatched ?? 0}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Duplicates Blocked</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--brand-blue)]">
+              {report?.totalDuplicates ?? 0}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Ignored (Exclusions)</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--text-secondary)]">
+              {report?.totalIgnored ?? 0}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Failed Sources</p>
+            <p
+              className={`mt-1 text-2xl font-bold ${
+                report?.hasRedAlert ? "text-[var(--status-nogo)]" : "text-[var(--status-go)]"
+              }`}
+            >
+              {report?.failedSources.length ?? 0}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Test Red Alert Trigger + Active Alerts */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <BellRing className="h-4 w-4 text-[var(--brand-blue)]" />
+            Deadline &amp; Escalation Alerts ({alerts.length})
+          </CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy || !liveUser}
+              onClick={() => toggleSimulatedFailure("simulate")}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-nogo)]" />
+              <span>Test Red Failed-Source Alert</span>
+            </Button>
+            <Link href="/workspace/tenders">
+              <Button size="sm" variant="ghost">
+                Open Pipeline
+              </Button>
+            </Link>
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2.5">
+          {alerts.length === 0 ? (
+            <p className="text-sm text-[var(--text-secondary)]">
+              No active alerts yet. Click <strong>Run 7d/3d/24h Alert Check</strong> above to scan
+              your imported tenders.
+            </p>
+          ) : (
+            alerts.map((a) => (
+              <div
+                key={a.id}
+                className="flex flex-col justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 sm:flex-row sm:items-center"
+              >
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant={
+                        a.severity === "critical"
+                          ? "nogo"
+                          : a.severity === "warning"
+                          ? "fix"
+                          : "brand"
+                      }
+                    >
+                      {a.severity === "critical" ? (
+                        <ShieldAlert className="h-3 w-3" />
+                      ) : (
+                        <AlertTriangle className="h-3 w-3" />
+                      )}
+                      <span>{a.alert_type}</span>
+                    </Badge>
+                    <span className="text-sm font-semibold">{a.title}</span>
+                    {a.escalated_at && (
+                      <Badge variant="gold">
+                        <span>Escalated</span>
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)]">{a.detail}</p>
+                  {a.due_at && (
+                    <p className="font-mono text-[11px] text-[var(--text-secondary)]">
+                      Closing IST: {formatIstDateTime(a.due_at)}
+                    </p>
+                  )}
+                </div>
+
+                {a.acknowledged_at ? (
+                  <Badge variant="go">
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>Acknowledged</span>
+                  </Badge>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => acknowledgeAlert(a.id)}
+                  >
+                    Acknowledge
+                  </Button>
+                )}
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Runs for Selected IST Date */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-[var(--brand-blue)]" />
+            Intake Runs on {dateIst} IST ({report?.runs.length ?? 0})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="overflow-x-auto p-0">
+          {!report || report.runs.length === 0 ? (
+            <p className="p-5 text-sm text-[var(--text-secondary)]">
+              No intake runs logged on {dateIst} IST yet.
+            </p>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] uppercase text-[var(--text-secondary)]">
+                <tr>
+                  <th className="px-4 py-2.5">Run Time (IST)</th>
+                  <th className="px-4 py-2.5">Source</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">Received</th>
+                  <th className="px-4 py-2.5">Matched</th>
+                  <th className="px-4 py-2.5">Duplicates</th>
+                  <th className="px-4 py-2.5">Ignored</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {report.runs.map((r) => (
+                  <tr key={r.id}>
+                    <td className="px-4 py-2.5 font-mono">{formatIstDateTime(r.started_at)}</td>
+                    <td className="px-4 py-2.5 font-semibold">
+                      {r.source_name ?? r.source_key ?? `Source #${r.source_id}`}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <Badge variant={r.status === "failed" ? "nogo" : "go"}>
+                        <span>{r.status}</span>
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5">{r.received_count}</td>
+                    <td className="px-4 py-2.5 font-semibold text-[var(--status-go)]">
+                      {r.matched_count}
+                    </td>
+                    <td className="px-4 py-2.5">{r.duplicate_count}</td>
+                    <td className="px-4 py-2.5">{r.ignored_count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
