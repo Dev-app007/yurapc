@@ -138,7 +138,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "pricing-desk",
     label: "Pricing Desk",
     href: "/workspace/pricing",
-    phaseBadge: "Phase 3",
+    phaseBadge: "Live",
     section: "workspace",
     // Strictly Leadership and Finance ONLY
     roles: ["leadership", "finance"],
