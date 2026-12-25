@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import os
+import pathlib
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -10,6 +12,25 @@ from pydantic import BaseModel, Field
 
 from .extractor import run_swappable_ai_extraction
 from .ocr_pipeline import OcrPageResult, detect_language_hint, get_available_ocr_engines, run_ocr_pipeline
+
+
+def _load_local_env_file() -> None:
+    """Populate os.environ from .env.local if present (without overwriting exported env vars)."""
+    env_path = pathlib.Path(__file__).resolve().parents[1] / ".env.local"
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        clean_key = key.strip()
+        clean_val = value.strip().strip('"').strip("'")
+        if clean_key and clean_val:
+            os.environ.setdefault(clean_key, clean_val)
+
+
+_load_local_env_file()
 
 app = FastAPI(
     title="BidCommand Ingestion & OCR Worker",
@@ -37,6 +58,12 @@ def health() -> Dict[str, Any]:
         "ok": True,
         "service": "bidcommand-ocr-worker",
         "ocr_engines": get_available_ocr_engines(),
+        "llm_keys_configured": {
+            "gemini": bool(os.getenv("GEMINI_API_KEY")),
+            "groq": bool(os.getenv("GROQ_API_KEY")),
+            "openrouter": bool(os.getenv("OPENROUTER_API_KEY")),
+            "ollama_url": bool(os.getenv("OLLAMA_BASE_URL")),
+        },
     }
 
 
