@@ -4,18 +4,21 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  Bell,
   Bot,
   CheckCircle2,
   Cpu,
   Download,
   FileSearch,
   FileText,
+  Flag,
   Scale,
   Languages,
   Layers,
   Lock,
   Play,
   Search,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -98,6 +101,15 @@ export function QualificationWorkbench() {
   const [running, setRunning] = useState(false);
   const [evaluatingMatrix, setEvaluatingMatrix] = useState(false);
   const [matrixEval, setMatrixEval] = useState<QualificationEvaluationResult | null>(null);
+  const [representations, setRepresentations] = useState<Array<Record<string, unknown>>>([]);
+  const [scanningReps, setScanningReps] = useState(false);
+  const [extraAtcCheck, setExtraAtcCheck] = useState("");
+  const [clarifications, setClarifications] = useState<Array<Record<string, unknown>>>([]);
+  const [clarSummary, setClarSummary] = useState("");
+  const [clarDetail, setClarDetail] = useState("");
+  const [clarDueIst, setClarDueIst] = useState("2026-12-27 14:00");
+  const [clarUrgency, setClarUrgency] = useState<"normal" | "urgent" | "critical">("urgent");
+  const [savingClar, setSavingClar] = useState(false);
   const [verifyingId, setVerifyingId] = useState<number | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -156,10 +168,168 @@ export function QualificationWorkbench() {
       .catch(() => {
         // Ignore abort/offline fetch
       });
+    fetch(`/api/representations${query}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((repData) => {
+        if (!cancelled && Array.isArray(repData?.representations) && repData.representations.length > 0) {
+          setRepresentations(repData.representations);
+        }
+      })
+      .catch(() => {});
+    fetch(`/api/clarifications${query}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((clarData) => {
+        if (!cancelled && Array.isArray(clarData?.clarifications) && clarData.clarifications.length > 0) {
+          setClarifications(clarData.clarifications);
+        }
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [isInternal, selectedTenderId, applyPayload]);
+
+  const handleScanRepresentations = async (overrideExtractions?: ExtractionRow[]) => {
+    const sourceRows = overrideExtractions ?? extractions;
+    const selectedTender = tenders.find((t) => t.id === selectedTenderId);
+    setScanningReps(true);
+    try {
+      const res = await fetch("/api/representations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "scan",
+          tenderId: selectedTenderId || null,
+          tenderTitle: selectedTender?.title ?? "[SAMPLE DATA] YURAPC Tender Qualification",
+          portalName: selectedTender?.portal_name ?? "",
+          bidNumber: selectedTender?.bid_number ?? "",
+          additionalText: extraAtcCheck,
+          previewExtractions: sourceRows.map((row) => ({
+            field_key: row.field_key,
+            field_label: row.field_label,
+            extracted_value_text: row.extracted_value_text ?? null,
+            extracted_payload: row.extracted_payload ?? {},
+            source_file_name: row.source_file_name,
+            page_number: row.page_number,
+            source_snippet: row.source_snippet,
+            confidence_score: Number(row.confidence_score),
+          })),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(json.representations)) {
+        setRepresentations(json.representations);
+      }
+    } finally {
+      setScanningReps(false);
+    }
+  };
+
+  const handleRepresentationStatus = async (
+    rep: Record<string, unknown>,
+    nextStatus: "DRAFT" | "HUMAN_APPROVED" | "SUBMITTED" | "DISMISSED"
+  ) => {
+    if (!canEdit) return;
+    const repId = Number(rep.id);
+    if (repId < 0) {
+      if (nextStatus === "SUBMITTED" && rep.review_status !== "HUMAN_APPROVED") {
+        setErrorBanner(
+          "Safety Gate: A representation MUST be marked HUMAN_APPROVED before Submitted."
+        );
+        return;
+      }
+      setRepresentations((prev) =>
+        prev.map((item) => (Number(item.id) === repId ? { ...item, review_status: nextStatus } : item))
+      );
+      return;
+    }
+
+    const res = await fetch("/api/representations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update",
+        repId,
+        nextStatus,
+        draftRepresentationText: String(rep.draft_representation_text ?? ""),
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setErrorBanner(json.error ?? "Failed to update representation.");
+      return;
+    }
+    setRepresentations((prev) =>
+      prev.map((item) => (Number(item.id) === repId ? json.representation : item))
+    );
+  };
+
+  const handleCreateClarification = async () => {
+    if (!canEdit) return;
+    if (clarSummary.trim().length < 5 || clarDetail.trim().length < 5) {
+      setErrorBanner("Enter a short clarification subject and question detail.");
+      return;
+    }
+    setErrorBanner(null);
+    setSavingClar(true);
+    try {
+      const res = await fetch("/api/clarifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          tenderId: selectedTenderId || null,
+          questionSummary: clarSummary,
+          requestDetail: clarDetail,
+          responseDueAt: clarDueIst,
+          urgency: clarUrgency,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorBanner(json.error ?? "Failed to log buyer clarification.");
+        return;
+      }
+      if (json.clarification) {
+        setClarifications((prev) => [json.clarification, ...prev]);
+      }
+      setClarSummary("");
+      setClarDetail("");
+      setStatusMessage(
+        `Logged ${String(json.urgency ?? clarUrgency).toUpperCase()} clarification${
+          json.alertCreated
+            ? " and triggered an urgent alert on your Home Action Center!"
+            : "."
+        }`
+      );
+    } finally {
+      setSavingClar(false);
+    }
+  };
+
+  const handleClarificationStatus = async (
+    clar: Record<string, unknown>,
+    nextStatus: "DRAFTED" | "SUBMITTED" | "CLOSED"
+  ) => {
+    const id = Number(clar.id);
+    if (id < 0) {
+      setClarifications((prev) =>
+        prev.map((c) => (Number(c.id) === id ? { ...c, status: nextStatus } : c))
+      );
+      return;
+    }
+    const res = await fetch("/api/clarifications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update_status", clarificationId: id, nextStatus }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.clarification) {
+      setClarifications((prev) =>
+        prev.map((c) => (Number(c.id) === id ? json.clarification : c))
+      );
+    }
+  };
 
   const handleEvaluateMatrix = async (overrideExtractions?: ExtractionRow[]) => {
     const sourceRows = overrideExtractions ?? extractions;
@@ -260,6 +430,7 @@ export function QualificationWorkbench() {
         }.`
       );
       await handleEvaluateMatrix(json.extractions ?? []);
+      await handleScanRepresentations(json.extractions ?? []);
       loadData(selectedTenderId);
     } finally {
       setRunning(false);
@@ -959,6 +1130,247 @@ export function QualificationWorkbench() {
                 </table>
               </div>
             </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Step 3: Restrictive Clauses & Human-Approved Representation Drafter */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Flag className="h-4 w-4 text-[var(--status-fix)]" />
+              Step 3: Restrictive Clause Scanner &amp; Draft Representations (Human Review Required)
+            </CardTitle>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Flags state registration, local office, or brand-lock ATC clauses and prepares respectful
+              GFR/GeM pre-bid drafts. Nothing can be marked Submitted until approved by a human.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={scanningReps || !canEdit}
+            onClick={() => handleScanRepresentations()}
+          >
+            <Flag className="h-3.5 w-3.5" />
+            <span>{scanningReps ? "Scanning..." : "Scan & Draft Representations"}</span>
+          </Button>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={extraAtcCheck}
+              onChange={(e) => setExtraAtcCheck(e.target.value)}
+              placeholder="Optional: paste any suspect buyer-added ATC sentence (English/Hindi) to test drafting..."
+              className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+            />
+          </div>
+
+          {representations.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-5 text-center text-sm text-[var(--text-secondary)]">
+              No restrictive clauses flagged yet. Click <strong>Scan &amp; Draft Representations</strong>{" "}
+              (or run Extraction on the sample bilingual bid which includes a Maharashtra local-office clause).
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {representations.map((rep) => {
+                const repId = Number(rep.id);
+                const status = String(rep.review_status ?? "DRAFT") as
+                  | "DRAFT"
+                  | "HUMAN_APPROVED"
+                  | "SUBMITTED"
+                  | "DISMISSED";
+                return (
+                  <div
+                    key={repId}
+                    className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="fix">
+                          <Flag className="h-3 w-3" />
+                          <span>{String(rep.clause_category)}</span>
+                        </Badge>
+                        <Badge
+                          variant={
+                            status === "HUMAN_APPROVED" || status === "SUBMITTED"
+                              ? "go"
+                              : status === "DISMISSED"
+                              ? "neutral"
+                              : "gold"
+                          }
+                        >
+                          <span>{status}</span>
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant={status === "HUMAN_APPROVED" ? "secondary" : "primary"}
+                          disabled={!canEdit || status === "HUMAN_APPROVED"}
+                          onClick={() => handleRepresentationStatus(rep, "HUMAN_APPROVED")}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>Approve Representation</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!canEdit || status !== "HUMAN_APPROVED"}
+                          onClick={() => handleRepresentationStatus(rep, "SUBMITTED")}
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          <span>Mark Manually Submitted</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={!canEdit || status === "DISMISSED"}
+                          onClick={() => handleRepresentationStatus(rep, "DISMISSED")}
+                        >
+                          <span>Dismiss</span>
+                        </Button>
+                      </div>
+                    </div>
+
+                    <blockquote className="rounded border-l-4 border-[var(--status-fix)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+                      Quoted Clause: “{String(rep.clause_quote)}”
+                    </blockquote>
+                    <p className="text-xs font-medium text-[var(--text-primary)]">
+                      Risk: {String(rep.risk_reason)}
+                    </p>
+                    <textarea
+                      rows={6}
+                      value={String(rep.draft_representation_text ?? "")}
+                      onChange={(e) =>
+                        setRepresentations((prev) =>
+                          prev.map((item) =>
+                            Number(item.id) === repId
+                              ? { ...item, draft_representation_text: e.target.value }
+                              : item
+                          )
+                        )
+                      }
+                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 font-mono text-xs"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Step 4: Urgent Buyer Clarification Request Workflow */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-[var(--status-nogo)]" />
+            Step 4: Buyer Clarification Requests &amp; Urgent Action Center Alerts
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid gap-3 md:grid-cols-4">
+            <input
+              type="text"
+              value={clarSummary}
+              onChange={(e) => setClarSummary(e.target.value)}
+              placeholder="Clarification Subject (e.g. Confirm BIOS Type / Service undertaking)"
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm md:col-span-2"
+            />
+            <input
+              type="text"
+              value={clarDueIst}
+              onChange={(e) => setClarDueIst(e.target.value)}
+              placeholder="IST Due (YYYY-MM-DD HH:MM)"
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+            />
+            <select
+              value={clarUrgency}
+              onChange={(e) =>
+                setClarUrgency(e.target.value as "normal" | "urgent" | "critical")
+              }
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+            >
+              <option value="urgent">Urgent (Warning Alert)</option>
+              <option value="critical">Critical (&lt;24h Escalate)</option>
+              <option value="normal">Normal Window</option>
+            </select>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <textarea
+              rows={2}
+              value={clarDetail}
+              onChange={(e) => setClarDetail(e.target.value)}
+              placeholder="Exact clarification / shortfall notice received from buyer on GeM/CPPP..."
+              className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+            />
+            <Button disabled={savingClar || !canEdit} onClick={handleCreateClarification}>
+              <Bell className="h-3.5 w-3.5" />
+              <span>{savingClar ? "Raising Alert..." : "Log Clarification & Alert Team"}</span>
+            </Button>
+          </div>
+
+          {clarifications.length > 0 && (
+            <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
+              {clarifications.map((c) => {
+                const urgency = String(c.urgency ?? "urgent");
+                const status = String(c.status ?? "OPEN");
+                return (
+                  <div
+                    key={String(c.id)}
+                    className="flex flex-col justify-between gap-3 p-3 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">{String(c.question_summary)}</span>
+                        <Badge
+                          variant={
+                            urgency === "critical" ? "nogo" : urgency === "urgent" ? "fix" : "brand"
+                          }
+                        >
+                          <span>{urgency.toUpperCase()}</span>
+                        </Badge>
+                        <Badge variant={status === "SUBMITTED" || status === "CLOSED" ? "go" : "gold"}>
+                          <span>{status}</span>
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)]">{String(c.request_detail)}</p>
+                      <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                        Response Due (IST): {formatIstDateTime(String(c.response_due_at))}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={!canEdit || status === "DRAFTED"}
+                        onClick={() => handleClarificationStatus(c, "DRAFTED")}
+                      >
+                        Drafted
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={!canEdit || status === "SUBMITTED"}
+                        onClick={() => handleClarificationStatus(c, "SUBMITTED")}
+                      >
+                        Submitted Manually
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!canEdit || status === "CLOSED"}
+                        onClick={() => handleClarificationStatus(c, "CLOSED")}
+                      >
+                        Close
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </CardContent>
       </Card>
