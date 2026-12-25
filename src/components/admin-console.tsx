@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -33,23 +34,90 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function AdminConsole() {
-  const { role } = useBidCommandShell();
+  const { role, liveUser } = useBidCommandShell();
   const isAdmin = canManageSourcesAndAi(role);
   const canReadAudit = canViewAuditLog(role);
 
   const [sources, setSources] = useState<TenderSourceRecord[]>(INITIAL_SAMPLE_SOURCES);
-  const [aiEngines] = useState<AiEngineRecord[]>(INITIAL_AI_ENGINES);
+  const [aiEngines, setAiEngines] = useState<AiEngineRecord[]>(INITIAL_AI_ENGINES);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_SAMPLE_AUDIT_LOGS);
-  const nextLogIdRef = React.useRef<number>(100);
+  const [liveSynced, setLiveSynced] = useState(false);
 
   const [legalSourceId, setLegalSourceId] = useState<number | null>(null);
   const [legalName, setLegalName] = useState("");
   const [legalDate, setLegalDate] = useState("2026-12-25");
   const [legalNotes, setLegalNotes] = useState("");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
   const [auditSearch, setAuditSearch] = useState("");
+  const nextLogIdRef = React.useRef<number>(100);
 
-  const handleToggleSource = (source: TenderSourceRecord, legalInput?: LegalApprovalInput) => {
+  const loadFromSupabase = useCallback(() => {
+    if (!liveUser || !canReadAudit) return;
+    fetch("/api/sources")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data?.sources) return;
+        setSources(
+          data.sources.map((row: Record<string, unknown>) => ({
+            id: Number(row.id),
+            sourceKey: String(row.source_key),
+            displayName: String(row.display_name),
+            sourceType: row.source_type as TenderSourceRecord["sourceType"],
+            isEnabled: Boolean(row.is_enabled),
+            description: String(row.description),
+            legalApprovedBy: (row.legal_approved_by as string | null) ?? null,
+            legalApprovedAt: (row.legal_approved_at as string | null) ?? null,
+            legalNotes: (row.legal_notes as string | null) ?? null,
+            lastRunAt: (row.last_run_at as string | null) ?? null,
+            lastHealthStatus: row.last_health_status as TenderSourceRecord["lastHealthStatus"],
+            lastErrorMessage: (row.last_error_message as string | null) ?? null,
+          }))
+        );
+        if (Array.isArray(data.aiEngines)) {
+          setAiEngines(
+            data.aiEngines.map((row: Record<string, unknown>) => ({
+              id: Number(row.id),
+              engineKey: String(row.engine_key),
+              displayName: String(row.display_name),
+              category: row.engine_category as "llm" | "ocr",
+              costTier: row.cost_tier as "free" | "paid",
+              isEnabled: Boolean(row.is_enabled),
+              priorityOrder: Number(row.priority_order),
+              status: row.is_enabled ? "ready" : "disabled",
+              note: String(row.status_note ?? ""),
+            }))
+          );
+        }
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(
+            data.auditLogs.map((row: Record<string, unknown>) => ({
+              id: Number(row.id),
+              actorName: String(row.actor_role),
+              actorRole: String(row.actor_role),
+              action: String(row.action),
+              entityType: String(row.entity_type),
+              entityId: String(row.entity_id),
+              summary: String(row.summary),
+              createdAt: String(row.created_at),
+            }))
+          );
+        }
+        setLiveSynced(true);
+      })
+      .catch(() => {
+        // Fallback to initial state if unreachable
+      });
+  }, [liveUser, canReadAudit]);
+
+  useEffect(() => {
+    loadFromSupabase();
+  }, [loadFromSupabase]);
+
+  const handleToggleSource = async (
+    source: TenderSourceRecord,
+    legalInput?: LegalApprovalInput
+  ) => {
     if (!isAdmin) {
       setErrorBanner("Access Blocked: Only Admin role can switch tender source plug-ins.");
       return;
@@ -68,6 +136,31 @@ export function AdminConsole() {
       return;
     }
 
+    // If signed into Supabase, persist directly to live database
+    if (liveUser) {
+      setSavingKey(source.sourceKey);
+      const res = await fetch("/api/sources/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceKey: source.sourceKey,
+          nextEnabled,
+          legalApproval: legalInput,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      setSavingKey(null);
+      if (!res.ok) {
+        setErrorBanner(json.error ?? "Failed to update source in Supabase.");
+        return;
+      }
+      setErrorBanner(null);
+      setLegalSourceId(null);
+      loadFromSupabase();
+      return;
+    }
+
+    // Preview mode fallback when not signed in
     setErrorBanner(null);
     setLegalSourceId(null);
     setSources((prev) =>
@@ -134,9 +227,7 @@ export function AdminConsole() {
           </Badge>
           <h1 className="text-lg font-semibold">Admin &amp; Audit Console Blocked</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Your selected preview role (<strong>{role}</strong>) cannot view governance settings
-            or system audit logs. Switch Role Preview to <strong>Admin</strong> to test source
-            plug-ins.
+            Your role (<strong>{role}</strong>) cannot view governance settings or audit logs.
           </p>
         </CardContent>
       </Card>
@@ -155,11 +246,38 @@ export function AdminConsole() {
             until lawyer sign-off is saved.
           </p>
         </div>
-        <Badge variant="gold">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          <span>$0 Free AI &amp; OCR Relay Active</span>
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant={liveSynced ? "go" : "fix"}>
+            {liveSynced ? (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Synced with Live Supabase</span>
+              </>
+            ) : (
+              <>
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>Local Preview — Sign in to save live</span>
+              </>
+            )}
+          </Badge>
+          <Badge variant="gold">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>$0 Free AI &amp; OCR Relay</span>
+          </Badge>
+        </div>
       </div>
+
+      {!liveUser && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/10 px-4 py-3 text-sm">
+          <span>
+            Want your source toggles and audit log saved permanently to Supabase? Sign in as{" "}
+            <strong>demo5@arthafinai.com</strong>.
+          </span>
+          <Link href="/login">
+            <Button size="sm">Sign In Now</Button>
+          </Link>
+        </div>
+      )}
 
       {errorBanner && (
         <div
@@ -171,7 +289,6 @@ export function AdminConsole() {
         </div>
       )}
 
-      {/* Source Plug-in Controls */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -216,15 +333,18 @@ export function AdminConsole() {
               <Button
                 variant={source.isEnabled ? "secondary" : "primary"}
                 size="sm"
-                disabled={!isAdmin}
+                disabled={!isAdmin || savingKey === source.sourceKey}
                 onClick={() => handleToggleSource(source)}
               >
-                {source.isEnabled ? "Turn Off" : "Turn On"}
+                {savingKey === source.sourceKey
+                  ? "Saving..."
+                  : source.isEnabled
+                  ? "Turn Off"
+                  : "Turn On"}
               </Button>
             </div>
           ))}
 
-          {/* Lawyer Sign-Off Modal Box */}
           {legalSourceId !== null && (
             <div className="mt-2 rounded-xl border-2 border-[var(--brand-gold)] bg-[var(--brand-gold-bg)] p-4">
               <div className="flex items-center gap-2 font-semibold text-[var(--brand-gold)]">
@@ -232,7 +352,8 @@ export function AdminConsole() {
                 <span>Lawyer Approval Required Before Enabling Public Web Source</span>
               </div>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Rule #2 check: Enter the approving lawyer&apos;s name, sign-off date, and portal scope.
+                Rule #2 check: Enter the approving lawyer&apos;s name, sign-off date, and portal
+                scope.
               </p>
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <input
@@ -285,7 +406,6 @@ export function AdminConsole() {
         </CardContent>
       </Card>
 
-      {/* AI & OCR Failover Relay Overview */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -295,9 +415,8 @@ export function AdminConsole() {
         </CardHeader>
         <CardContent>
           <p className="mb-4 text-sm text-[var(--text-secondary)]">
-            Free engines run automatically in priority order (#1 → #2 → #3). If one hits a daily
-            limit, the next takes over automatically. Paid best-result tools stay OFF while you
-            are in <strong>$0 Free Mode</strong> (wired in Phase 2).
+            Free engines run automatically in priority order (#1 → #2 → #3). Paid best-result
+            tools stay OFF while you are in <strong>$0 Free Mode</strong>.
           </p>
           <div className="grid gap-3 md:grid-cols-2">
             {aiEngines.map((engine) => (
@@ -338,7 +457,6 @@ export function AdminConsole() {
         </CardContent>
       </Card>
 
-      {/* Immutable Audit Log */}
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Audit Log (Append-Only • IST Timestamps)</CardTitle>

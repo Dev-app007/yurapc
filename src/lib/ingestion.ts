@@ -1,0 +1,572 @@
+import type { SourceType } from "./sources";
+
+export interface NormalizedTenderInput {
+  portalName: string;
+  bidNumber: string;
+  title: string;
+  buyerName: string;
+  departmentName?: string | null;
+  stateCode?: string | null;
+  category?: string | null;
+  estimatedValueInr?: number | null;
+  emdAmountInr?: number | null;
+  publishedAt?: string | null;
+  closingAt: string;
+  isSampleData?: boolean;
+}
+
+export interface CsvParseError {
+  rowNumber: number;
+  rawLine: string;
+  reason: string;
+}
+
+export interface CsvParseResult {
+  validRows: NormalizedTenderInput[];
+  errors: CsvParseError[];
+}
+
+export interface DeduplicationResult {
+  uniqueToInsert: NormalizedTenderInput[];
+  duplicatesSkipped: Array<{
+    portalName: string;
+    bidNumber: string;
+    title: string;
+    reason: string;
+  }>;
+}
+
+export interface EmailParseResult {
+  portalName: string;
+  bidNumber: string;
+  title: string;
+  buyerName: string;
+  stateCode: string | null;
+  category: string | null;
+  estimatedValueInr: number | null;
+  emdAmountInr: number | null;
+  closingAt: string | null;
+  extractionNotes: string[];
+}
+
+export interface LicensedFeedAdapter {
+  readonly adapterKey: string;
+  readonly displayName: string;
+  readonly requiresApiKey: boolean;
+  fetchTenders(params: {
+    sinceIso?: string;
+    apiKey?: string | null;
+  }): Promise<NormalizedTenderInput[]>;
+}
+
+/** Build the canonical deduplication key matching Postgres unique index: lower(trim(portal)) + lower(trim(bid_number)). */
+export function buildTenderDedupKey(portalName: string, bidNumber: string): string {
+  return `${portalName.trim().toLowerCase()}::${bidNumber.trim().toLowerCase()}`;
+}
+
+/**
+ * Parse Indian currency text into exact INR numeric rupees.
+ * Supports plain numbers (`4850000`), Indian commas (`48,50,000`), Lakhs (`48.5 L`), and Crores (`1.65 Cr`).
+ */
+export function parseInrAmount(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/₹|INR|Rs\.?/gi, "").trim();
+  if (!cleaned) return null;
+
+  const croreMatch = cleaned.match(/^([\d,]+(?:\.\d+)?)\s*(cr|crore|crores)$/i);
+  if (croreMatch) {
+    const num = Number(croreMatch[1].replace(/,/g, ""));
+    return Number.isFinite(num) && num >= 0 ? Math.round(num * 10_000_000 * 100) / 100 : null;
+  }
+
+  const lakhMatch = cleaned.match(/^([\d,]+(?:\.\d+)?)\s*(l|lac|lacs|lakh|lakhs)$/i);
+  if (lakhMatch) {
+    const num = Number(lakhMatch[1].replace(/,/g, ""));
+    return Number.isFinite(num) && num >= 0 ? Math.round(num * 100_000 * 100) / 100 : null;
+  }
+
+  const numeric = Number(cleaned.replace(/,/g, ""));
+  if (!Number.isFinite(numeric) || numeric < 0) return null;
+  return Math.round(numeric * 100) / 100;
+}
+
+const MONTH_NAMES: Record<string, string> = {
+  jan: "01",
+  feb: "02",
+  mar: "03",
+  apr: "04",
+  may: "05",
+  jun: "06",
+  jul: "07",
+  aug: "08",
+  sep: "09",
+  oct: "10",
+  nov: "11",
+  dec: "12",
+};
+
+function buildValidatedIstIso(
+  yearStr: string,
+  monthStr: string,
+  dayStr: string,
+  hourNum: number,
+  minuteStr: string,
+  secondStr: string
+): string | null {
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const minute = Number(minuteStr);
+  const second = Number(secondStr);
+
+  if (
+    year < 2000 ||
+    year > 2100 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hourNum < 0 ||
+    hourNum > 23 ||
+    minute < 0 ||
+    minute > 59 ||
+    second < 0 ||
+    second > 59
+  ) {
+    return null;
+  }
+
+  // Verify calendar rollover did not occur (e.g. 31 Feb)
+  const utcCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcCheck.getUTCFullYear() !== year ||
+    utcCheck.getUTCMonth() !== month - 1 ||
+    utcCheck.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const candidate = new Date(
+    `${yearStr.padStart(4, "0")}-${monthStr.padStart(2, "0")}-${dayStr.padStart(
+      2,
+      "0"
+    )}T${String(hourNum).padStart(2, "0")}:${minuteStr.padStart(2, "0")}:${secondStr.padStart(
+      2,
+      "0"
+    )}+05:30`
+  );
+  return Number.isNaN(candidate.getTime()) ? null : candidate.toISOString();
+}
+
+/**
+ * Parse date/time strings assuming IST (`+05:30`) when no timezone offset is specified.
+ * Supports ISO timestamps, `YYYY-MM-DD HH:mm`, `DD-MM-YYYY HH:mm`, `DD/MM/YYYY HH:mm AM/PM`,
+ * and `DD Mon YYYY HH:mm IST`.
+ */
+export function parseIstDateTimeToIso(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Already includes Z or explicit offset (+05:30 / -04:00)
+  if (/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+
+  // YYYY-MM-DD[ T]HH:mm(:ss)?
+  const isoLocal = trimmed.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?(?:\s*IST)?$/i
+  );
+  if (isoLocal) {
+    const [, y, m, d, hh = "17", mm = "00", ss = "00"] = isoLocal;
+    return buildValidatedIstIso(y, m, d, Number(hh), mm, ss);
+  }
+
+  // DD-MM-YYYY or DD/MM/YYYY with optional time and AM/PM
+  const dmy = trimmed.match(
+    /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[\s,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?(?:\s*IST)?$/i
+  );
+  if (dmy) {
+    const [, day, month, year, rawHour = "17", mm = "00", ss = "00", ampm] = dmy;
+    let hour = Number(rawHour);
+    if (ampm) {
+      const upper = ampm.toUpperCase();
+      if (upper === "PM" && hour < 12) hour += 12;
+      if (upper === "AM" && hour === 12) hour = 0;
+    }
+    return buildValidatedIstIso(year, month, day, hour, mm, ss);
+  }
+
+  // DD Mon YYYY [HH:mm] [AM/PM] [IST], e.g. "30 Dec 2026 17:30 IST"
+  const textDate = trimmed.match(
+    /^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?(?:\s*IST)?$/i
+  );
+  if (textDate) {
+    const [, day, monthWord, year, rawHour = "17", mm = "00", ss = "00", ampm] = textDate;
+    const monthNum = MONTH_NAMES[monthWord.slice(0, 3).toLowerCase()];
+    if (!monthNum) return null;
+    let hour = Number(rawHour);
+    if (ampm) {
+      const upper = ampm.toUpperCase();
+      if (upper === "PM" && hour < 12) hour += 12;
+      if (upper === "AM" && hour === 12) hour = 0;
+    }
+    return buildValidatedIstIso(year, monthNum, day, hour, mm, ss);
+  }
+
+  return null;
+}
+
+/** RFC-4180 compliant CSV row splitter supporting quoted fields and escaped quotes. */
+function splitCsvRows(csvText: string): string[][] {
+  const clean = csvText.replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentCell = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i];
+    const next = clean[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        currentCell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        currentCell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      currentRow.push(currentCell.trim());
+      currentCell = "";
+    } else if (ch === "\r" && next === "\n") {
+      currentRow.push(currentCell.trim());
+      if (currentRow.some((c) => c.length > 0)) rows.push(currentRow);
+      currentRow = [];
+      currentCell = "";
+      i += 1;
+    } else if (ch === "\n" || ch === "\r") {
+      currentRow.push(currentCell.trim());
+      if (currentRow.some((c) => c.length > 0)) rows.push(currentRow);
+      currentRow = [];
+      currentCell = "";
+    } else {
+      currentCell += ch;
+    }
+  }
+
+  currentRow.push(currentCell.trim());
+  if (currentRow.some((c) => c.length > 0)) rows.push(currentRow);
+  return rows;
+}
+
+const HEADER_ALIASES: Record<string, string> = {
+  portal: "portalName",
+  portal_name: "portalName",
+  "portal name": "portalName",
+  bid_no: "bidNumber",
+  "bid no": "bidNumber",
+  bid_number: "bidNumber",
+  "bid number": "bidNumber",
+  tender_id: "bidNumber",
+  "tender id": "bidNumber",
+  title: "title",
+  "tender title": "title",
+  item_description: "title",
+  buyer: "buyerName",
+  buyer_name: "buyerName",
+  "buyer name": "buyerName",
+  organisation: "buyerName",
+  organization: "buyerName",
+  department: "departmentName",
+  department_name: "departmentName",
+  state: "stateCode",
+  state_code: "stateCode",
+  category: "category",
+  estimated_value: "estimatedValueInr",
+  estimated_value_inr: "estimatedValueInr",
+  "estimated value": "estimatedValueInr",
+  value_inr: "estimatedValueInr",
+  emd: "emdAmountInr",
+  emd_amount_inr: "emdAmountInr",
+  "emd amount": "emdAmountInr",
+  closing_at: "closingAt",
+  closing_date: "closingAt",
+  "closing date": "closingAt",
+  end_date: "closingAt",
+  is_sample: "isSampleData",
+  is_sample_data: "isSampleData",
+};
+
+/** Parse CSV spreadsheet content into normalized tenders + per-row validation errors. */
+export function parseTenderCsv(csvText: string): CsvParseResult {
+  const rows = splitCsvRows(csvText);
+  if (rows.length < 2) {
+    return {
+      validRows: [],
+      errors: [
+        {
+          rowNumber: 1,
+          rawLine: csvText.slice(0, 80),
+          reason: "CSV must include a header row and at least one tender row.",
+        },
+      ],
+    };
+  }
+
+  const headers = rows[0].map((h) => HEADER_ALIASES[h.trim().toLowerCase()] ?? h.trim());
+  const validRows: NormalizedTenderInput[] = [];
+  const errors: CsvParseError[] = [];
+
+  for (let idx = 1; idx < rows.length; idx += 1) {
+    const cells = rows[idx];
+    const rowNum = idx + 1;
+    const record: Record<string, string> = {};
+    headers.forEach((key, colIdx) => {
+      record[key] = cells[colIdx] ?? "";
+    });
+
+    const portalName = (record.portalName ?? "").trim();
+    const bidNumber = (record.bidNumber ?? "").trim();
+    const title = (record.title ?? "").trim();
+    const buyerName = (record.buyerName ?? "").trim();
+    const closingIso = parseIstDateTimeToIso(record.closingAt);
+
+    if (!portalName || !bidNumber || !title || !buyerName) {
+      errors.push({
+        rowNumber: rowNum,
+        rawLine: cells.join(", ").slice(0, 120),
+        reason: "Missing required column (portal_name, bid_number, title, or buyer_name).",
+      });
+      continue;
+    }
+
+    if (!closingIso) {
+      errors.push({
+        rowNumber: rowNum,
+        rawLine: cells.join(", ").slice(0, 120),
+        reason: `Invalid or missing IST closing date ("${record.closingAt ?? ""}").`,
+      });
+      continue;
+    }
+
+    const isSample =
+      record.isSampleData?.toLowerCase() === "true" ||
+      title.includes("[SAMPLE DATA]") ||
+      bidNumber.toUpperCase().startsWith("SAMPLE-");
+
+    validRows.push({
+      portalName,
+      bidNumber,
+      title,
+      buyerName,
+      departmentName: record.departmentName?.trim() || null,
+      stateCode: record.stateCode?.trim().toUpperCase() || null,
+      category: record.category?.trim() || null,
+      estimatedValueInr: parseInrAmount(record.estimatedValueInr),
+      emdAmountInr: parseInrAmount(record.emdAmountInr),
+      closingAt: closingIso,
+      isSampleData: isSample,
+    });
+  }
+
+  return { validRows, errors };
+}
+
+/**
+ * Remove duplicate tenders within the incoming batch and against already-stored keys.
+ */
+export function deduplicateTenderBatch(
+  incoming: NormalizedTenderInput[],
+  existingDedupKeys: Set<string>
+): DeduplicationResult {
+  const seen = new Set(existingDedupKeys);
+  const uniqueToInsert: NormalizedTenderInput[] = [];
+  const duplicatesSkipped: DeduplicationResult["duplicatesSkipped"] = [];
+
+  for (const item of incoming) {
+    const key = buildTenderDedupKey(item.portalName, item.bidNumber);
+    if (seen.has(key)) {
+      duplicatesSkipped.push({
+        portalName: item.portalName,
+        bidNumber: item.bidNumber,
+        title: item.title,
+        reason: `Duplicate skipped: (${item.portalName.trim()} + ${item.bidNumber.trim()}) already exists.`,
+      });
+      continue;
+    }
+    seen.add(key);
+    uniqueToInsert.push(item);
+  }
+
+  return { uniqueToInsert, duplicatesSkipped };
+}
+
+/**
+ * Extract structured tender fields from a forwarded alert email (subject + body).
+ */
+export function parseAlertEmail(subject: string, body: string): EmailParseResult {
+  const combined = `${subject}\n${body}`;
+  const notes: string[] = [];
+
+  // Portal detection
+  let portalName = "Email Alert";
+  if (/\bGeM\b|gem\.gov\.in/i.test(combined)) {
+    portalName = "GeM";
+    notes.push("Detected portal: GeM");
+  } else if (/\bCPPP\b|eprocure\.gov\.in/i.test(combined)) {
+    portalName = "CPPP";
+    notes.push("Detected portal: CPPP");
+  } else if (/mahatenders/i.test(combined)) {
+    portalName = "Maharashtra eTenders";
+    notes.push("Detected portal: Maharashtra eTenders");
+  } else {
+    const explicitPortal = combined.match(/Portal\s*:\s*([^\n\r]+)/i);
+    if (explicitPortal) {
+      portalName = explicitPortal[1].trim();
+      notes.push(`Detected portal header: ${portalName}`);
+    }
+  }
+
+  // Bid / Tender Number extraction
+  const bidPatterns = [
+    /(?:Bid\s*(?:No\.?|Number)|Tender\s*(?:ID|Ref|No\.?))\s*[:#-]\s*([A-Za-z0-9/_-]{4,})/i,
+    /(GEM\/\d{4}\/[A-Z]\/\d+)/i,
+    /(SAMPLE-[A-Z0-9-]+)/i,
+    /(\d{4}_[A-Z0-9_]{5,})/,
+  ];
+  let bidNumber = "";
+  for (const rx of bidPatterns) {
+    const match = combined.match(rx);
+    if (match?.[1]) {
+      bidNumber = match[1].trim();
+      notes.push(`Extracted Bid Number: ${bidNumber}`);
+      break;
+    }
+  }
+
+  // Buyer & State & Category
+  const buyerMatch = combined.match(/(?:Buyer|Organisation|Organization|Department)\s*:\s*([^\n\r]+)/i);
+  const buyerName = buyerMatch?.[1]?.trim() || "Unspecified Buyer (Verify)";
+  const stateMatch = combined.match(/State\s*:\s*([A-Za-z\s]{2,30})/i);
+  const stateCode = stateMatch?.[1]?.trim() || null;
+  const categoryMatch = combined.match(/Category\s*:\s*([^\n\r]+)/i);
+  const category = categoryMatch?.[1]?.trim() || null;
+
+  // Value & EMD
+  const valueMatch = combined.match(
+    /(?:Estimated\s*Value|Bid\s*Value|Value)\s*:\s*([^\n\r]+)/i
+  );
+  const emdMatch = combined.match(/EMD(?:\s*Amount)?\s*:\s*([^\n\r]+)/i);
+  const estimatedValueInr = parseInrAmount(valueMatch?.[1]);
+  const emdAmountInr = parseInrAmount(emdMatch?.[1]);
+
+  // Closing date
+  const closingMatch = combined.match(
+    /(?:Closing\s*(?:Date|Time)?|Bid\s*End\s*Date|Last\s*Date)\s*:\s*([^\n\r]+)/i
+  );
+  const closingAt = parseIstDateTimeToIso(closingMatch?.[1]);
+  if (closingAt) {
+    notes.push("Parsed closing date/time in IST");
+  } else {
+    notes.push("Closing date not auto-detected — please set IST closing time manually.");
+  }
+
+  const titleLine =
+    combined.match(/(?:Title|Item|Subject)\s*:\s*([^\n\r]+)/i)?.[1]?.trim() ||
+    subject.trim() ||
+    "Untitled Alert Email Tender";
+
+  return {
+    portalName,
+    bidNumber,
+    title: titleLine,
+    buyerName,
+    stateCode,
+    category,
+    estimatedValueInr,
+    emdAmountInr,
+    closingAt,
+    extractionNotes: notes,
+  };
+}
+
+/**
+ * Inspect digital text hints inside a PDF buffer (Phase 1 quick check before Phase 2 OCR).
+ */
+export function extractDigitalPdfHints(rawTextUtf8OrLatin1: string): {
+  detectedBidNumber: string | null;
+  detectedPortal: string | null;
+  detectedClosingIso: string | null;
+} {
+  const gemMatch = rawTextUtf8OrLatin1.match(/(GEM\/\d{4}\/[A-Z]\/\d+|SAMPLE-[A-Z0-9-]+)/i);
+  const detectedPortal = /\bGeM\b/i.test(rawTextUtf8OrLatin1)
+    ? "GeM"
+    : /\bCPPP\b/i.test(rawTextUtf8OrLatin1)
+    ? "CPPP"
+    : null;
+  const dateMatch = rawTextUtf8OrLatin1.match(
+    /(\d{2}[-/]\d{2}[-/]\d{4}\s+\d{1,2}:\d{2}(?:\s*(?:AM|PM))?|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})/i
+  );
+
+  return {
+    detectedBidNumber: gemMatch?.[1] ?? null,
+    detectedPortal,
+    detectedClosingIso: dateMatch ? parseIstDateTimeToIso(dateMatch[1]) : null,
+  };
+}
+
+/**
+ * Sample Licensed Feed Adapter proving the plug-in contract using clearly tagged [SAMPLE DATA].
+ */
+export const sampleLicensedFeedAdapter: LicensedFeedAdapter = {
+  adapterKey: "licensed_feed",
+  displayName: "Licensed Tender Feed Connector (Sample Dry-Run)",
+  requiresApiKey: true,
+  async fetchTenders() {
+    return [
+      {
+        portalName: "Sample GeM",
+        bidNumber: "SAMPLE-FEED-2026-101",
+        title: "[SAMPLE DATA] Supply of 120 Desktop Computers (YD100 Class) for State Secretariat",
+        buyerName: "Sample General Administration Department",
+        departmentName: "IT Cell",
+        stateCode: "MH",
+        category: "Desktop Computers",
+        estimatedValueInr: 7_200_000,
+        emdAmountInr: 144_000,
+        closingAt: "2026-12-30T11:30:00Z",
+        isSampleData: true,
+      },
+      {
+        portalName: "Sample CPPP",
+        bidNumber: "SAMPLE-FEED-2026-102",
+        title: "[SAMPLE DATA] All-in-One PCs and 24-inch Monitors for District Hospitals",
+        buyerName: "Sample Health Systems Corporation",
+        departmentName: "Procurement",
+        stateCode: "KA",
+        category: "All-in-One PC",
+        estimatedValueInr: 11_500_000,
+        emdAmountInr: 230_000,
+        closingAt: "2027-01-04T09:30:00Z",
+        isSampleData: true,
+      },
+    ];
+  },
+};
+
+export const SOURCE_TYPE_FOR_KEY: Record<string, SourceType> = {
+  csv_upload: "csv_upload",
+  pdf_upload: "pdf_upload",
+  alert_email: "alert_email",
+  licensed_feed: "licensed_feed",
+  approved_public_page: "approved_public_page",
+};

@@ -2,6 +2,7 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -32,6 +33,7 @@ import {
   Sparkles,
   Sun,
   Trophy,
+  UserCheck,
   X,
 } from "lucide-react";
 import {
@@ -45,10 +47,18 @@ import type { SupabaseConnectionStatus } from "@/lib/supabase/config";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
+export interface LiveUserInfo {
+  email: string;
+  fullName: string;
+  role: UserRole;
+}
+
 interface RolePreviewContextValue {
   role: UserRole;
   setRole: (role: UserRole) => void;
   supabaseStatus: SupabaseConnectionStatus;
+  liveUser: LiveUserInfo | null;
+  refreshLiveUser: () => void;
 }
 
 const RolePreviewContext = createContext<RolePreviewContextValue | null>(null);
@@ -84,6 +94,7 @@ const QUICK_SEARCH_CATALOGUE = [
   { label: "YW100 Workstation", href: "/workspace/catalogue-vault", tag: "Make in India: Yes" },
   { label: "YM100 Monitor", href: "/workspace/catalogue-vault", tag: "Make in India: Yes" },
   { label: "YT100 Tablet", href: "/workspace/catalogue-vault", tag: "Make in India: No" },
+  { label: "CSV / PDF / Email Tender Intake", href: "/workspace/intake", tag: "Step 1.2 Live" },
   { label: "Source Plug-ins & Legal Gate", href: "/admin", tag: "Admin" },
   { label: "Free AI & OCR Failover Relay", href: "/admin", tag: "₹0 Free Mode" },
 ];
@@ -117,8 +128,9 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [liveUser, setLiveUser] = useState<LiveUserInfo | null>(null);
 
-  const role = useSyncExternalStore<UserRole>(
+  const previewRole = useSyncExternalStore<UserRole>(
     subscribeStorage,
     () => {
       const saved = window.localStorage.getItem("bidcommand_preview_role") as UserRole | null;
@@ -141,6 +153,30 @@ export function AppShell({
     () => formatIstDateTime(new Date()),
     () => "Asia/Kolkata (IST)"
   );
+
+  const refreshLiveUser = useCallback(() => {
+    if (!supabaseStatus.configured) return;
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.authenticated) {
+          setLiveUser({
+            email: data.email,
+            fullName: data.fullName,
+            role: data.role as UserRole,
+          });
+        } else {
+          setLiveUser(null);
+        }
+      })
+      .catch(() => {
+        // Keep preview fallback if offline
+      });
+  }, [supabaseStatus.configured]);
+
+  useEffect(() => {
+    refreshLiveUser();
+  }, [refreshLiveUser]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -170,6 +206,7 @@ export function AppShell({
     window.dispatchEvent(new Event("bidcommand-pref-change"));
   };
 
+  const role: UserRole = liveUser ? liveUser.role : previewRole;
   const navItems = useMemo(() => getNavigationItemsForRole(role), [role]);
 
   const filteredSearchResults = useMemo(() => {
@@ -213,6 +250,7 @@ export function AppShell({
                 item.href === "/"
                   ? pathname === "/"
                   : pathname.startsWith(item.href);
+              const badgeLabel = item.id === "intake" ? "Live" : item.phaseBadge;
               return (
                 <Link
                   key={item.id}
@@ -234,12 +272,12 @@ export function AppShell({
                       "rounded px-1.5 py-0.5 text-[10px] font-semibold",
                       isActive
                         ? "bg-white/20 text-white"
-                        : item.phaseBadge === "Live"
+                        : badgeLabel === "Live"
                         ? "bg-[var(--status-go-bg)] text-[var(--status-go)]"
                         : "bg-[var(--bg-muted)] text-[var(--text-secondary)]"
                     )}
                   >
-                    {item.phaseBadge}
+                    {badgeLabel}
                   </span>
                 </Link>
               );
@@ -251,7 +289,9 @@ export function AppShell({
   );
 
   return (
-    <RolePreviewContext.Provider value={{ role, setRole, supabaseStatus }}>
+    <RolePreviewContext.Provider
+      value={{ role, setRole, supabaseStatus, liveUser, refreshLiveUser }}
+    >
       <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
         {/* Desktop Left Navigation */}
         <aside className="hidden w-68 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:flex">
@@ -305,7 +345,6 @@ export function AppShell({
 
         {/* Main Column */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Top Bar */}
           <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 py-2.5 backdrop-blur">
             <div className="flex items-center gap-2.5">
               <button
@@ -349,21 +388,32 @@ export function AppShell({
                 </Badge>
               )}
 
-              <label className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs">
-                <span className="text-[var(--text-secondary)]">Role Preview:</span>
-                <select
-                  aria-label="Preview role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as UserRole)}
-                  className="bg-transparent font-semibold text-[var(--text-primary)] focus:outline-none"
-                >
-                  {Object.values(ROLE_DEFINITIONS).map((def) => (
-                    <option key={def.key} value={def.key}>
-                      {def.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {liveUser ? (
+                <Link href="/login">
+                  <Badge variant="brand">
+                    <UserCheck className="h-3.5 w-3.5" />
+                    <span>
+                      {liveUser.email} ({ROLE_DEFINITIONS[liveUser.role].label})
+                    </span>
+                  </Badge>
+                </Link>
+              ) : (
+                <label className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs">
+                  <span className="text-[var(--text-secondary)]">Role Preview:</span>
+                  <select
+                    aria-label="Preview role"
+                    value={previewRole}
+                    onChange={(e) => setRole(e.target.value as UserRole)}
+                    className="bg-transparent font-semibold text-[var(--text-primary)] focus:outline-none"
+                  >
+                    {Object.values(ROLE_DEFINITIONS).map((def) => (
+                      <option key={def.key} value={def.key}>
+                        {def.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
               <button
                 type="button"
@@ -382,17 +432,15 @@ export function AppShell({
                 href="/login"
                 className="rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-semibold hover:bg-[var(--bg-muted)]"
               >
-                Sign In
+                {liveUser ? "Account" : "Sign In"}
               </Link>
             </div>
           </header>
 
-          {/* Main Content */}
           <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
         </div>
       </div>
 
-      {/* Command Search Dialog */}
       {commandOpen && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20"
