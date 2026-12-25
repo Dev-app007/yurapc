@@ -51,6 +51,7 @@ export interface LiveUserInfo {
   email: string;
   fullName: string;
   role: UserRole;
+  devDirectAccess: boolean;
 }
 
 interface RolePreviewContextValue {
@@ -164,6 +165,7 @@ export function AppShell({
             email: data.email,
             fullName: data.fullName,
             role: data.role as UserRole,
+            devDirectAccess: Boolean(data.devDirectAccess),
           });
         } else {
           setLiveUser(null);
@@ -203,10 +205,17 @@ export function AppShell({
 
   const setRole = (nextRole: UserRole) => {
     window.localStorage.setItem("bidcommand_preview_role", nextRole);
+    document.cookie = `bidcommand_preview_role=${encodeURIComponent(
+      nextRole
+    )}; path=/; SameSite=Lax`;
     window.dispatchEvent(new Event("bidcommand-pref-change"));
+    if (liveUser?.devDirectAccess) {
+      refreshLiveUser();
+    }
   };
 
-  const role: UserRole = liveUser ? liveUser.role : previewRole;
+  const role: UserRole =
+    liveUser && !liveUser.devDirectAccess ? liveUser.role : previewRole;
   const navItems = useMemo(() => getNavigationItemsForRole(role), [role]);
 
   const filteredSearchResults = useMemo(() => {
@@ -388,7 +397,7 @@ export function AppShell({
                 </Badge>
               )}
 
-              {liveUser ? (
+              {liveUser && !liveUser.devDirectAccess ? (
                 <Link href="/login">
                   <Badge variant="brand">
                     <UserCheck className="h-3.5 w-3.5" />
@@ -398,21 +407,29 @@ export function AppShell({
                   </Badge>
                 </Link>
               ) : (
-                <label className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs">
-                  <span className="text-[var(--text-secondary)]">Role Preview:</span>
-                  <select
-                    aria-label="Preview role"
-                    value={previewRole}
-                    onChange={(e) => setRole(e.target.value as UserRole)}
-                    className="bg-transparent font-semibold text-[var(--text-primary)] focus:outline-none"
-                  >
-                    {Object.values(ROLE_DEFINITIONS).map((def) => (
-                      <option key={def.key} value={def.key}>
-                        {def.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <>
+                  {liveUser?.devDirectAccess && (
+                    <Badge variant="gold" title="Temporary local direct access (email login skipped locally)">
+                      <UserCheck className="h-3.5 w-3.5" />
+                      <span>Direct Access: {liveUser.email}</span>
+                    </Badge>
+                  )}
+                  <label className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs">
+                    <span className="text-[var(--text-secondary)]">Role Preview:</span>
+                    <select
+                      aria-label="Preview role"
+                      value={previewRole}
+                      onChange={(e) => setRole(e.target.value as UserRole)}
+                      className="bg-transparent font-semibold text-[var(--text-primary)] focus:outline-none"
+                    >
+                      {Object.values(ROLE_DEFINITIONS).map((def) => (
+                        <option key={def.key} value={def.key}>
+                          {def.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
               )}
 
               <button

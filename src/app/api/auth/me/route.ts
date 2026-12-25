@@ -8,8 +8,10 @@ export async function GET() {
   }
   return NextResponse.json({
     authenticated: true,
+    devDirectAccess: result.devDirectAccess,
     email: result.email,
     fullName: result.fullName,
     role: result.role,
+    databaseRole: result.databaseRole,
   });
 }

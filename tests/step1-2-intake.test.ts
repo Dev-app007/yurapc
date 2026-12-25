@@ -10,6 +10,7 @@ import {
   sampleLicensedFeedAdapter,
 } from "../src/lib/ingestion";
 import { computeBufferSha256, runTenderIntakeBatch } from "../src/lib/intake-service";
+import { isDevDirectAccessEnabled, resolveEffectiveDevRole } from "../src/lib/dev-auth";
 import type { AuthenticatedProfile } from "../src/lib/server-auth";
 
 describe("CSV, Email, PDF & Feed Parsers (Phase 1, Step 1.2)", () => {
@@ -148,10 +149,12 @@ describe("Deduplication & Source Lock Enforcement (Rule #2 & Phase 1)", () => {
 
     const profile: AuthenticatedProfile = {
       authenticated: true,
+      devDirectAccess: false,
       userId: "user-1",
       email: "demo5@arthafinai.com",
       fullName: "YURAPC Admin",
       role: "admin",
+      databaseRole: "admin",
     };
 
     const candidates = await sampleLicensedFeedAdapter.fetchTenders({});
@@ -242,10 +245,12 @@ describe("Deduplication & Source Lock Enforcement (Rule #2 & Phase 1)", () => {
 
     const profile: AuthenticatedProfile = {
       authenticated: true,
+      devDirectAccess: false,
       userId: "user-1",
       email: "demo5@arthafinai.com",
       fullName: "YURAPC Admin",
       role: "admin",
+      databaseRole: "admin",
     };
 
     const candidates = await sampleLicensedFeedAdapter.fetchTenders({});
@@ -262,5 +267,36 @@ describe("Deduplication & Source Lock Enforcement (Rule #2 & Phase 1)", () => {
     expect(storedRuns[0].matched_count).toBe(1);
     expect(storedRuns[0].duplicate_count).toBe(1);
     expect(storedAudit[0].action).toBe("INTAKE_CSV_UPLOAD");
+  });
+});
+
+describe("Local Direct-Access Safety Guardrails", () => {
+  it("NEVER enables dev direct access in production even if flag is true", () => {
+    expect(
+      isDevDirectAccessEnabled({
+        NODE_ENV: "production",
+        BIDCOMMAND_DEV_DIRECT_ACCESS: "true",
+      })
+    ).toBe(false);
+
+    expect(
+      isDevDirectAccessEnabled({
+        NODE_ENV: "development",
+        BIDCOMMAND_DEV_DIRECT_ACCESS: "true",
+      })
+    ).toBe(true);
+
+    expect(
+      isDevDirectAccessEnabled({
+        NODE_ENV: "development",
+        BIDCOMMAND_DEV_DIRECT_ACCESS: "false",
+      })
+    ).toBe(false);
+  });
+
+  it("respects preview roles in dev mode so restricted screens remain testable", () => {
+    expect(resolveEffectiveDevRole("si_partner", "admin")).toBe("si_partner");
+    expect(resolveEffectiveDevRole("finance", "admin")).toBe("finance");
+    expect(resolveEffectiveDevRole("invalid_role", "admin")).toBe("admin");
   });
 });

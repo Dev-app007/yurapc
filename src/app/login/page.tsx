@@ -111,20 +111,33 @@ export default function LoginPage() {
 
           {liveUser ? (
             <div className="flex flex-col gap-3 rounded-lg border border-[var(--status-go)]/30 bg-[var(--bg-canvas)] p-4">
-              <Badge variant="go">
+              <Badge variant={liveUser.devDirectAccess ? "gold" : "go"}>
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Signed In: {liveUser.email}</span>
+                <span>
+                  {liveUser.devDirectAccess
+                    ? `Direct Local Access Active: ${liveUser.email}`
+                    : `Signed In: ${liveUser.email}`}
+                </span>
               </Badge>
               <p className="text-sm text-[var(--text-secondary)]">
-                Active database role: <strong className="text-[var(--text-primary)]">{liveUser.role}</strong>
+                {liveUser.devDirectAccess
+                  ? "Email sign-in is skipped in local development right now. You can jump straight into Tender Intake or Admin."
+                  : (
+                    <>
+                      Active database role:{" "}
+                      <strong className="text-[var(--text-primary)]">{liveUser.role}</strong>
+                    </>
+                  )}
               </p>
               <div className="flex gap-2">
                 <Link href="/workspace/intake">
                   <Button size="sm">Open Tender Intake</Button>
                 </Link>
-                <Button size="sm" variant="secondary" onClick={handleSignOut}>
-                  Sign Out
-                </Button>
+                {!liveUser.devDirectAccess && (
+                  <Button size="sm" variant="secondary" onClick={handleSignOut}>
+                    Sign Out
+                  </Button>
+                )}
               </div>
             </div>
           ) : (
