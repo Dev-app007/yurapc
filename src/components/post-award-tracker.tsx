@@ -8,6 +8,7 @@ import {
   IndianRupee,
   Lock,
   Plus,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Truck,
@@ -16,6 +17,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   formatInrExact,
@@ -55,6 +57,8 @@ export function PostAwardTracker() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [contractSearch, setContractSearch] = useState("");
+  const [emdFilter, setEmdFilter] = useState("ALL");
 
   const refreshContracts = useCallback(async () => {
     const res = await fetch("/api/post-award");
@@ -83,6 +87,19 @@ export function PostAwardTracker() {
   }, [hasViewAccess, role]);
 
   const portfolio = useMemo(() => summarizePostAwardPortfolio(contracts), [contracts]);
+
+  const filteredContracts = useMemo(() => {
+    const q = contractSearch.trim().toLowerCase();
+    return contracts.filter((c) => {
+      if (emdFilter !== "ALL" && c.emd_status !== emdFilter) return false;
+      if (!q) return true;
+      return (
+        c.contract_ref.toLowerCase().includes(q) ||
+        c.buyer_name.toLowerCase().includes(q) ||
+        (c.epbg_number ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [contracts, contractSearch, emdFilter]);
 
   const handleUpdateContract = async (
     contract: PostAwardContractRecord,
@@ -386,9 +403,48 @@ export function PostAwardTracker() {
         </Card>
       )}
 
+      {/* Contracts Filter & Saved Views */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm">
+            <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+            <input
+              type="text"
+              value={contractSearch}
+              onChange={(e) => setContractSearch(e.target.value)}
+              placeholder="Filter contract, buyer, ePBG..."
+              className="bg-transparent text-xs focus:outline-none"
+            />
+          </div>
+          <select
+            value={emdFilter}
+            onChange={(e) => setEmdFilter(e.target.value)}
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+          >
+            <option value="ALL">All EMD States</option>
+            <option value="HELD">EMD: HELD</option>
+            <option value="REFUND_REQUESTED">EMD: REFUND_REQUESTED</option>
+            <option value="REFUNDED">EMD: REFUNDED</option>
+            <option value="NOT_APPLICABLE">EMD: NOT_APPLICABLE</option>
+          </select>
+        </div>
+        <span className="text-xs text-[var(--text-secondary)]">
+          Showing {filteredContracts.length} of {contracts.length} contract(s)
+        </span>
+      </div>
+
+      <SavedViewsBar
+        screenKey="post_award_contracts"
+        currentFilter={{ contractSearch, emdFilter }}
+        onApplyFilter={(f) => {
+          setContractSearch(typeof f.contractSearch === "string" ? f.contractSearch : "");
+          setEmdFilter(typeof f.emdFilter === "string" ? f.emdFilter : "ALL");
+        }}
+      />
+
       {/* Contracts Ledger */}
       <div className="flex flex-col gap-4">
-        {contracts.map((c) => {
+        {filteredContracts.map((c) => {
           const health = evaluatePostAwardContractHealth(c);
           return (
             <Card key={c.id}>

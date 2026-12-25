@@ -17,6 +17,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
 import {
@@ -230,6 +231,15 @@ export function RivalsExplorer() {
           description="Showing [SAMPLE DATA] rival benchmarks in preview mode. Complete Phases 2–4 SQL setup in Admin to store published outcomes permanently."
         />
       )}
+
+      <SavedViewsBar
+        screenKey="rivals_results"
+        currentFilter={{ searchFilter, stateFilter }}
+        onApplyFilter={(f) => {
+          setSearchFilter(typeof f.searchFilter === "string" ? f.searchFilter : "");
+          setStateFilter(typeof f.stateFilter === "string" ? f.stateFilter : "ALL");
+        }}
+      />
 
       {errorBanner && (
         <div
