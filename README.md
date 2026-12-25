@@ -29,7 +29,11 @@ Tender intelligence, qualification, bid preparation, and rival analytics platfor
   - [x] **Step 1.3:** Corrigenda Before/After diff + Explainable Matching engine.
   - [x] **Step 1.4:** 10-stage Pipeline board/list (with mandatory skip reason) + filters, saved views, exports.
   - [x] **Step 1.5:** 7d / 3d / 24h IST deadline alerts, Home Action Center, Daily Health Report with red failed-source alert.
-- **Phase 2 — Qualify:** Product catalogue (`YD100`, `YA100`, `YW100`, `YM100`, `YT100`), Document Vault, Python OCR + JSON AI extraction, `GO / FIX / NO-GO` matrix, restrictive clauses & representations, urgent buyer clarifications.
+- **Phase 2 — Qualify**
+  - [x] **Step 2.1:** YURAPC product catalogue (`YD100`, `YA100`, `YW100`, `YM100`, `YT100`), MSME/Udyam status, and Certificate Vault (all 10 certs `UNVERIFIED` until uploaded with number & expiry; 90/60/30d expiry warnings).
+  - [ ] **Step 2.2:** Python PDF/OCR worker (Hindi/English) + Swappable Free/Paid AI JSON Extractor with page, snippet & confidence score.
+  - [ ] **Step 2.3:** Editable Eligibility Rules (`Missing = FIX`) + Best-Model & Shortfall Matrix.
+  - [ ] **Step 2.4:** Restrictive Clause Detector + Representation Drafter + Urgent Clarification Workflow.
 - **Phase 3 — Prepare & Price:** Bid workspace, Two-Packet Price-Leak Blocker & ZIP pack, SI Partner Portal, Leadership/Finance-only Pricing Desk.
 - **Phase 4 — Rivals & Results:** Published result importer, Rival Profiles (`n = sample size`), Rejection Library (human-approved rule updates), Post-award & EMD tracker, Leadership dashboard.
 

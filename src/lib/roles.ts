@@ -147,7 +147,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "catalogue-vault",
     label: "Catalogue & Vault",
     href: "/workspace/catalogue-vault",
-    phaseBadge: "Phase 2",
+    phaseBadge: "Live",
     section: "catalog_rules",
     roles: ALL_INTERNAL_ROLES,
   },
