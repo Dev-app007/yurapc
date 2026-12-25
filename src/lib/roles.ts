@@ -130,7 +130,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "partner-portal",
     label: "Partner Portal",
     href: "/workspace/partner-portal",
-    phaseBadge: "Phase 3",
+    phaseBadge: "Live",
     section: "workspace",
     roles: ["admin", "leadership", "bid_manager", "bid_executive", "product_presales", "si_partner"],
   },

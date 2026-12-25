@@ -1,0 +1,491 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Clock,
+  FileText,
+  Handshake,
+  Lock,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
+import { useBidCommandShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatIstDateTime } from "@/lib/formatters";
+import type {
+  SiDealRegistrationRecord,
+  SiPartnerRecord,
+} from "@/lib/partner-portal";
+
+export function PartnerPortalWorkspace() {
+  const { role } = useBidCommandShell();
+  const isBlocked = role === "finance";
+  const isSiPartner = role === "si_partner";
+  const canApproveMaf = role === "admin" || role === "bid_manager" || role === "leadership";
+
+  const [needsPhase3Sql, setNeedsPhase3Sql] = useState(false);
+  const [partners, setPartners] = useState<SiPartnerRecord[]>([]);
+  const [deals, setDeals] = useState<SiDealRegistrationRecord[]>([]);
+  const [models, setModels] = useState<Array<{ model_code: string; family_name: string }>>([]);
+  const [scopedPartnerId, setScopedPartnerId] = useState<number | null>(null);
+
+  const [selectedPartnerId, setSelectedPartnerId] = useState<number>(1);
+  const [portalName, setPortalName] = useState("GeM");
+  const [bidNumber, setBidNumber] = useState("SAMPLE-MAF-2026-NEW");
+  const [tenderTitle, setTenderTitle] = useState("[SAMPLE DATA] YD100 Desktop Supply via SI Partner");
+  const [buyerName, setBuyerName] = useState("[SAMPLE DATA] Municipal Corporation");
+  const [stateCode, setStateCode] = useState("MH");
+  const [modelCode, setModelCode] = useState("YD100-TWR-INTEL");
+  const [quantity, setQuantity] = useState(40);
+  const [closingAt, setClosingAt] = useState("2026-12-30 17:00");
+  const [requestMaf, setRequestMaf] = useState(true);
+
+  const [saving, setSaving] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const applyData = useCallback((data: Record<string, unknown>) => {
+    setNeedsPhase3Sql(Boolean(data.needsPhase3Sql));
+    const pList = (data.partners ?? []) as SiPartnerRecord[];
+    setPartners(pList);
+    if (pList.length > 0) {
+      setSelectedPartnerId((prev) => (pList.some((p) => p.id === prev) ? prev : pList[0].id));
+    }
+    setDeals((data.deals ?? []) as SiDealRegistrationRecord[]);
+    setModels((data.models ?? []) as Array<{ model_code: string; family_name: string }>);
+    setScopedPartnerId(typeof data.scopedPartnerId === "number" ? data.scopedPartnerId : null);
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    const res = await fetch("/api/partner-portal");
+    const json = await res.json().catch(() => null);
+    if (res.ok && json) {
+      applyData(json);
+    }
+  }, [applyData]);
+
+  useEffect(() => {
+    if (isBlocked) return;
+    let cancelled = false;
+    fetch("/api/partner-portal")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && json) applyData(json);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isBlocked, role, applyData]);
+
+  const handleRegisterDeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/partner-portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "register_deal",
+          partnerId: isSiPartner ? scopedPartnerId : selectedPartnerId,
+          portalName,
+          bidNumber,
+          tenderTitle,
+          buyerName,
+          stateCode,
+          modelCode,
+          quantity,
+          closingAt,
+          requestMaf,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorBanner(json.error ?? "Deal registration rejected.");
+        return;
+      }
+      if (json.deal && !json.savedToDatabase) {
+        setDeals((prev) => [json.deal as SiDealRegistrationRecord, ...prev]);
+      } else {
+        await refreshData();
+      }
+      setStatusMessage(
+        `Registered deal "${bidNumber}"${
+          requestMaf ? " and queued OEM Authorisation (MAF) request with SLA timer." : "."
+        }`
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReviewMaf = async (
+    deal: SiDealRegistrationRecord,
+    decision: "MAF_APPROVED" | "DECLINED"
+  ) => {
+    if (!canApproveMaf) return;
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setSaving(true);
+    try {
+      if (deal.id < 0 || needsPhase3Sql) {
+        setDeals((prev) =>
+          prev.map((d) =>
+            d.id === deal.id
+              ? {
+                  ...d,
+                  deal_status: decision,
+                  maf_document_text:
+                    decision === "MAF_APPROVED"
+                      ? `YURAPC OEM MAF (Preview) issued to Partner #${d.partner_id} for ${d.bid_number} (${d.model_code} x ${d.quantity}).`
+                      : null,
+                }
+              : d
+          )
+        );
+        setStatusMessage(`Updated MAF preview status to ${decision}.`);
+        return;
+      }
+
+      const res = await fetch("/api/partner-portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "review_maf",
+          dealId: deal.id,
+          decision,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorBanner(json.error ?? "Could not update MAF decision.");
+        return;
+      }
+      await refreshData();
+      setStatusMessage(`MAF request ${decision === "MAF_APPROVED" ? "Approved & Generated" : "Declined"}.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (isBlocked) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-3 py-8">
+          <Badge variant="nogo">
+            <Lock className="h-3.5 w-3.5" />
+            <span>Role Separation</span>
+          </Badge>
+          <h1 className="text-lg font-semibold">Partner Portal Not Assigned to Finance</h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Finance operates the restricted Pricing Desk. SI Partner deal registrations &amp; MAFs
+            are managed by Bid Manager, Leadership, Admin, and Product teams.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">
+            SI Partner Portal — Deal Registration &amp; MAF Requests (Step 3.2)
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            {isSiPartner
+              ? "Isolated SI Partner view: register deals and request YURAPC OEM Authorisation (MAF) with clear SLA deadlines."
+              : "Review SI Partner deal registrations, monitor MAF SLA deadlines, and issue non-financial OEM Authorisation letters."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="go">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>
+              {isSiPartner
+                ? `Scoped to ${partners[0]?.company_name ?? "Your Organisation ONLY"}`
+                : "Rule #5: Zero Price Coordination"}
+            </span>
+          </Badge>
+        </div>
+      </div>
+
+      {needsPhase3Sql && (
+        <div className="rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
+          <strong>Phase 3 SQL Not Run Yet:</strong> Run{" "}
+          <code>supabase/migrations/202612250003_phase3_prepare_price.sql</code> &amp;{" "}
+          <code>supabase/seed_phase3_prepare.sql</code> in Supabase SQL Editor to persist SI Partner
+          deal registrations and database-enforced RLS policies.
+        </div>
+      )}
+
+      {errorBanner && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-[var(--status-nogo)]/40 bg-[var(--status-nogo-bg)] px-4 py-3 text-sm font-medium text-[var(--status-nogo)]"
+        >
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <span>{errorBanner}</span>
+        </div>
+      )}
+
+      {statusMessage && (
+        <div className="flex items-center gap-2 rounded-xl border border-[var(--status-go)]/40 bg-[var(--status-go-bg)] px-4 py-3 text-sm font-medium text-[var(--status-go)]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{statusMessage}</span>
+        </div>
+      )}
+
+      {/* Deal Registration & MAF Request Form */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Handshake className="h-4 w-4 text-[var(--brand-blue)]" />
+            Register Deal &amp; Request OEM Authorisation (MAF)
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleRegisterDeal} className="grid gap-3 md:grid-cols-3">
+            {!isSiPartner && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                  SI Partner Organisation
+                </label>
+                <select
+                  value={selectedPartnerId}
+                  onChange={(e) => setSelectedPartnerId(Number(e.target.value))}
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                >
+                  {partners.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.company_name} ({p.state_code || "IN"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                Portal
+              </label>
+              <input
+                type="text"
+                required
+                value={portalName}
+                onChange={(e) => setPortalName(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                Bid / Tender Number
+              </label>
+              <input
+                type="text"
+                required
+                value={bidNumber}
+                onChange={(e) => setBidNumber(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                Tender Title (Zero prices/discounts allowed — Rule #5)
+              </label>
+              <input
+                type="text"
+                required
+                value={tenderTitle}
+                onChange={(e) => setTenderTitle(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                Buyer Organisation &amp; State
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  required
+                  value={buyerName}
+                  onChange={(e) => setBuyerName(e.target.value)}
+                  className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  maxLength={3}
+                  value={stateCode}
+                  onChange={(e) => setStateCode(e.target.value.toUpperCase())}
+                  className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-2 text-center text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                YURAPC Model &amp; Quantity
+              </label>
+              <div className="flex gap-2">
+                <select
+                  value={modelCode}
+                  onChange={(e) => setModelCode(e.target.value)}
+                  className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-sm"
+                >
+                  {models.map((m) => (
+                    <option key={m.model_code} value={m.model_code}>
+                      {m.model_code}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  value={quantity}
+                  onChange={(e) => setQuantity(Number(e.target.value))}
+                  className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                Closing Date &amp; Time (IST)
+              </label>
+              <input
+                type="text"
+                required
+                value={closingAt}
+                onChange={(e) => setClosingAt(e.target.value)}
+                placeholder="YYYY-MM-DD HH:MM"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="flex items-end justify-between gap-3 md:col-span-3">
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={requestMaf}
+                  onChange={(e) => setRequestMaf(e.target.checked)}
+                />
+                <span>Immediately request YURAPC OEM Authorisation (MAF) with SLA deadline</span>
+              </label>
+              <Button type="submit" disabled={saving}>
+                <Plus className="h-3.5 w-3.5" />
+                <span>{saving ? "Submitting..." : "Submit Deal Registration"}</span>
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Registered Deals & MAF List */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-[var(--brand-blue)]" />
+            {isSiPartner
+              ? `Your Organisation's Registered Deals & MAFs (${deals.length})`
+              : `All SI Partner Deal Registrations & MAF SLA Queue (${deals.length})`}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
+          {deals.length === 0 ? (
+            <div className="px-4 py-8 text-center text-sm text-[var(--text-secondary)]">
+              No deal registrations visible for your partner scope yet.
+            </div>
+          ) : (
+            deals.map((deal) => (
+              <div key={deal.id} className="flex flex-col gap-3 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold">{deal.tender_title}</span>
+                      <Badge variant="brand">
+                        <span>
+                          {deal.portal_name} • {deal.bid_number}
+                        </span>
+                      </Badge>
+                      <Badge
+                        variant={
+                          deal.deal_status === "MAF_APPROVED"
+                            ? "go"
+                            : deal.deal_status === "DECLINED"
+                            ? "nogo"
+                            : deal.deal_status === "MAF_REQUESTED"
+                            ? "fix"
+                            : "gold"
+                        }
+                      >
+                        {deal.deal_status === "MAF_APPROVED" ? (
+                          <CheckCircle2 className="h-3 w-3" />
+                        ) : deal.deal_status === "DECLINED" ? (
+                          <XCircle className="h-3 w-3" />
+                        ) : (
+                          <Clock className="h-3 w-3" />
+                        )}
+                        <span>{deal.deal_status}</span>
+                      </Badge>
+                    </div>
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      Partner: <strong>{deal.partner_name || `Partner #${deal.partner_id}`}</strong> •
+                      Buyer: {deal.buyer_name} ({deal.state_code || "IN"}) • Model:{" "}
+                      <strong>{deal.model_code}</strong> × <strong>{deal.quantity}</strong> units
+                    </div>
+                    <div className="flex flex-wrap gap-3 font-mono text-[11px] text-[var(--text-secondary)]">
+                      <span>Tender Closes (IST): {formatIstDateTime(deal.closing_at)}</span>
+                      {deal.maf_sla_due_at && (
+                        <span>• MAF SLA Due (IST): {formatIstDateTime(deal.maf_sla_due_at)}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {canApproveMaf && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        disabled={saving || deal.deal_status === "MAF_APPROVED"}
+                        onClick={() => handleReviewMaf(deal, "MAF_APPROVED")}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Approve &amp; Issue MAF</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={saving || deal.deal_status === "DECLINED"}
+                        onClick={() => handleReviewMaf(deal, "DECLINED")}
+                      >
+                        <span>Decline</span>
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {deal.maf_document_text && (
+                  <pre className="rounded-lg border border-[var(--status-go)]/30 bg-[var(--bg-canvas)] p-3 font-mono text-xs whitespace-pre-wrap">
+                    {deal.maf_document_text}
+                  </pre>
+                )}
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
