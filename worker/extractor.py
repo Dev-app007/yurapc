@@ -290,27 +290,46 @@ def extract_bilingual_deterministic(
     return citations
 
 
+def _redact_secret_detail(raw: str) -> str:
+    """Scrub any API keys or bearer tokens from exception trace strings before logging."""
+    cleaned = re.sub(r"([?&](?:key|api_key)=)[^&\s'\"]+", r"\1[REDACTED]", raw, flags=re.IGNORECASE)
+    cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9._-]+", r"\1[REDACTED]", cleaned, flags=re.IGNORECASE)
+    return re.sub(r"\b(?:AIza|gsk_|sk-or-|AQ\.)[A-Za-z0-9._-]{10,}", "[REDACTED]", cleaned)
+
+
+def _normalize_citation_item(item: Dict[str, Any], default_file: str) -> Dict[str, Any]:
+    normalized = {**item, "source_file_name": item.get("source_file_name") or default_file}
+    conf = normalized.get("confidence_score")
+    if isinstance(conf, (int, float)) and 0 < conf <= 1:
+        normalized["confidence_score"] = round(float(conf) * 100.0, 2)
+    return normalized
+
+
 def _call_openai_compatible_json(
     base_url: str,
     api_key: str,
     model: str,
     prompt: str,
     extra_headers: Optional[Dict[str, str]] = None,
+    use_json_response_format: bool = True,
 ) -> Dict[str, Any]:
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     if extra_headers:
         headers.update(extra_headers)
 
+    payload: Dict[str, Any] = {
+        "model": model,
+        "temperature": 0.1,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if use_json_response_format:
+        payload["response_format"] = {"type": "json_object"}
+
     with httpx.Client(timeout=30.0) as client:
         resp = client.post(
             f"{base_url.rstrip('/')}/chat/completions",
             headers=headers,
-            json={
-                "model": model,
-                "temperature": 0.1,
-                "messages": [{"role": "user", "content": prompt}],
-                "response_format": {"type": "json_object"},
-            },
+            json=payload,
         )
         if resp.status_code == 429:
             raise PermissionError("RATE_LIMITED: HTTP 429")
@@ -321,10 +340,11 @@ def _call_openai_compatible_json(
 
 
 def _call_gemini_json(api_key: str, model: str, prompt: str) -> Dict[str, Any]:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     with httpx.Client(timeout=30.0) as client:
         resp = client.post(
             url,
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
             json={
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
@@ -387,7 +407,7 @@ def run_swappable_ai_extraction(
             key = os.getenv("GEMINI_API_KEY", "").strip()
             if not key:
                 raise RuntimeError("GEMINI_API_KEY is not configured yet.")
-            model = "gemini-2.5-flash" if engine_key == "gemini_free" else "gemini-2.5-pro"
+            model = "gemini-3-flash-preview" if engine_key == "gemini_free" else "gemini-3.1-pro-preview"
             return _call_gemini_json(key, model, prompt)
 
         if engine_key == "groq_free":
@@ -397,7 +417,7 @@ def run_swappable_ai_extraction(
             return _call_openai_compatible_json(
                 "https://api.groq.com/openai/v1",
                 key,
-                "llama-3.3-70b-versatile",
+                "openai/gpt-oss-120b",
                 prompt,
             )
 
@@ -408,9 +428,10 @@ def run_swappable_ai_extraction(
             return _call_openai_compatible_json(
                 "https://openrouter.ai/api/v1",
                 key,
-                "meta-llama/llama-3.3-70b-instruct:free",
+                "openrouter/free",
                 prompt,
                 extra_headers={"HTTP-Referer": "https://yurapc.com", "X-Title": "BidCommand"},
+                use_json_response_format=False,
             )
 
         if engine_key == "ollama_local":
@@ -446,7 +467,7 @@ def run_swappable_ai_extraction(
 
             validated = [
                 ExtractedRequirementCitation.model_validate(
-                    {**item, "source_file_name": item.get("source_file_name") or source_file_name}
+                    _normalize_citation_item(item, source_file_name)
                 )
                 for item in raw_list
             ]
@@ -479,7 +500,7 @@ def run_swappable_ai_extraction(
                     failover_to_engine=next_engine,
                     latency_ms=latency_ms,
                     estimated_cost_inr=0.0,
-                    detail=str(exc),
+                    detail=_redact_secret_detail(str(exc)),
                 )
             )
 

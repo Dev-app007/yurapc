@@ -101,16 +101,27 @@ function buildStrictJsonPrompt(sourceFileName: string, pages: OcrPageChunk[]): s
   ].join("\n\n");
 }
 
+function redactSecretDetail(raw: string): string {
+  return raw
+    .replace(/([?&](?:key|api_key)=)[^&\s'"]+/gi, "$1[REDACTED]")
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, "$1[REDACTED]")
+    .replace(/\b(?:AIza|gsk_|sk-or-|AQ\.)[A-Za-z0-9._-]{10,}/g, "[REDACTED]");
+}
+
 async function callDefaultProvider(engineKey: string, prompt: string): Promise<unknown> {
   if (engineKey === "gemini_free" || engineKey === "gemini_paid") {
     const key = process.env.GEMINI_API_KEY?.trim();
     if (!key) throw new Error("GEMINI_API_KEY missing in environment.");
-    const model = engineKey === "gemini_free" ? "gemini-2.5-flash" : "gemini-2.5-pro";
+    const model =
+      engineKey === "gemini_free" ? "gemini-3-flash-preview" : "gemini-3.1-pro-preview";
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "x-goog-api-key": key,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
@@ -136,7 +147,7 @@ async function callDefaultProvider(engineKey: string, prompt: string): Promise<u
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: "openai/gpt-oss-120b",
         temperature: 0.1,
         messages: [{ role: "user", content: prompt }],
         response_format: { type: "json_object" },
@@ -160,10 +171,9 @@ async function callDefaultProvider(engineKey: string, prompt: string): Promise<u
         "X-Title": "BidCommand",
       },
       body: JSON.stringify({
-        model: "meta-llama/llama-3.3-70b-instruct:free",
+        model: "openrouter/free",
         temperature: 0.1,
         messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" },
       }),
     });
     if (res.status === 429) throw new Error("RATE_LIMITED: OpenRouter returned HTTP 429.");
@@ -278,10 +288,18 @@ export async function runAiExtractionWithFailover(params: {
         rawJson && typeof rawJson === "object" && Array.isArray((rawJson as { extractions?: unknown[] }).extractions)
           ? {
               extractions: (rawJson as { extractions: Array<Record<string, unknown>> }).extractions.map(
-                (item) => ({
-                  ...item,
-                  source_file_name: item.source_file_name || sourceFileName,
-                })
+                (item) => {
+                  const rawConf = item.confidence_score;
+                  const normalizedConf =
+                    typeof rawConf === "number" && rawConf > 0 && rawConf <= 1
+                      ? Math.round(rawConf * 10000) / 100
+                      : rawConf;
+                  return {
+                    ...item,
+                    confidence_score: normalizedConf,
+                    source_file_name: item.source_file_name || sourceFileName,
+                  };
+                }
               ),
             }
           : rawJson;
@@ -319,7 +337,9 @@ export async function runAiExtractionWithFailover(params: {
         failover_to_engine: nextEngine,
         latency_ms: latencyMs,
         estimated_cost_inr: 0,
-        detail: err instanceof Error ? err.message : "Unknown provider error",
+        detail: redactSecretDetail(
+          err instanceof Error ? err.message : "Unknown provider error"
+        ),
       });
     }
   }
