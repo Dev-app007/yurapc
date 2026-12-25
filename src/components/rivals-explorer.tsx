@@ -1,0 +1,552 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Award,
+  CheckCircle2,
+  Download,
+  Lock,
+  Plus,
+  Search,
+  ShieldAlert,
+  Trophy,
+  Upload,
+  XCircle,
+} from "lucide-react";
+import { useBidCommandShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
+import {
+  INITIAL_SAMPLE_PUBLISHED_RESULTS,
+  aggregateRivalProfiles,
+  type PublishedResultRecord,
+  type RivalProfileSummary,
+} from "@/lib/rivals";
+import { ALL_INTERNAL_ROLES } from "@/lib/roles";
+
+export function RivalsExplorer() {
+  const { role } = useBidCommandShell();
+  const isInternal = ALL_INTERNAL_ROLES.includes(role);
+  const canImport = ["admin", "leadership", "bid_manager", "bid_executive"].includes(role);
+
+  const [needsPhase4Sql, setNeedsPhase4Sql] = useState(false);
+  const [results, setResults] = useState<PublishedResultRecord[]>(INITIAL_SAMPLE_PUBLISHED_RESULTS);
+  const [searchFilter, setSearchFilter] = useState("");
+  const [stateFilter, setStateFilter] = useState("ALL");
+
+  const [importMode, setImportMode] = useState<"single" | "csv">("single");
+  const [csvText, setCsvText] = useState(
+    "portal_name,bid_number,tender_title,buyer_name,state_code,model_family,bidder_name,technical_qualified,rank_position,unit_price,l1_price,won_contract,rejection_reason,result_date\nGeM,SAMPLE-RES-2026-04,[SAMPLE DATA] ITI Lab Desktops,[SAMPLE DATA] Training Dept,KA,YD100 Desktop,[SAMPLE DATA] Rival OEM Alpha,yes,2,46900,45500,no,,2026-12-10"
+  );
+  const [portalName, setPortalName] = useState("GeM");
+  const [bidNumber, setBidNumber] = useState("SAMPLE-RES-2026-05");
+  const [tenderTitle, setTenderTitle] = useState("[SAMPLE DATA] University Desktop Lot");
+  const [buyerName, setBuyerName] = useState("[SAMPLE DATA] State University");
+  const [stateCode, setStateCode] = useState("MH");
+  const [modelFamily, setModelFamily] = useState("YD100 Desktop");
+  const [bidderName, setBidderName] = useState("[SAMPLE DATA] Rival OEM Beta");
+  const [technicalQualified, setTechnicalQualified] = useState(true);
+  const [unitPrice, setUnitPrice] = useState("46200");
+  const [l1Price, setL1Price] = useState("44800");
+  const [wonContract, setWonContract] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState("");
+
+  const [saving, setSaving] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const refreshData = useCallback(async () => {
+    const res = await fetch("/api/rivals");
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json) return;
+    setNeedsPhase4Sql(Boolean(json.needsPhase4Sql));
+    setResults((json.results ?? INITIAL_SAMPLE_PUBLISHED_RESULTS) as PublishedResultRecord[]);
+  }, []);
+
+  useEffect(() => {
+    if (!isInternal) return;
+    let cancelled = false;
+    fetch("/api/rivals")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json) return;
+        setNeedsPhase4Sql(Boolean(json.needsPhase4Sql));
+        setResults((json.results ?? INITIAL_SAMPLE_PUBLISHED_RESULTS) as PublishedResultRecord[]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isInternal]);
+
+  const filteredResults = useMemo(() => {
+    const q = searchFilter.trim().toLowerCase();
+    return results.filter((row) => {
+      if (stateFilter !== "ALL" && row.state_code !== stateFilter) return false;
+      if (!q) return true;
+      return (
+        row.bidder_name.toLowerCase().includes(q) ||
+        row.bid_number.toLowerCase().includes(q) ||
+        row.buyer_name.toLowerCase().includes(q) ||
+        (row.model_family ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [results, searchFilter, stateFilter]);
+
+  const rivalProfiles: RivalProfileSummary[] = useMemo(
+    () => aggregateRivalProfiles(filteredResults),
+    [filteredResults]
+  );
+
+  const uniqueStates = useMemo(
+    () =>
+      Array.from(
+        new Set(results.map((r) => r.state_code).filter((s): s is string => Boolean(s)))
+      ).sort(),
+    [results]
+  );
+
+  const handleImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canImport) return;
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setSaving(true);
+    try {
+      const payload =
+        importMode === "csv"
+          ? { mode: "csv", csvText }
+          : {
+              mode: "single",
+              portalName,
+              bidNumber,
+              tenderTitle,
+              buyerName,
+              stateCode,
+              modelFamily,
+              bidderName,
+              technicalQualified,
+              unitPriceInr: unitPrice || null,
+              l1PriceInr: l1Price || null,
+              wonContract,
+              rejectionReason: technicalQualified ? "" : rejectionReason,
+            };
+
+      const res = await fetch("/api/rivals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorBanner(json.error ?? "Could not import published result.");
+        return;
+      }
+
+      if (json.needsPhase4Sql && Array.isArray(json.insertedRows)) {
+        setResults((prev) => [...(json.insertedRows as PublishedResultRecord[]), ...prev]);
+      } else {
+        await refreshData();
+      }
+      setStatusMessage(
+        `Imported ${json.importedCount ?? 1} published result row(s) and updated Rival Profiles.`
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const exportRivalsCsv = () => {
+    const header = [
+      "Bidder Name",
+      "Bids (n)",
+      "Technical Pass Rate",
+      "Win Rate",
+      "Avg Gap to L1",
+      "States",
+      "Models",
+      "Rejection Reasons",
+    ];
+    const rows = rivalProfiles.map((r) => [
+      sanitizeCsvCell(r.bidderName),
+      sanitizeCsvCell(String(r.totalBids)),
+      sanitizeCsvCell(r.technicalPassDisplay),
+      sanitizeCsvCell(r.winRateDisplay),
+      sanitizeCsvCell(r.avgGapDisplay),
+      sanitizeCsvCell(r.states.join("; ")),
+      sanitizeCsvCell(r.models.join("; ")),
+      sanitizeCsvCell(r.rejectionReasons.join("; ")),
+    ]);
+    const csv = [header.join(","), ...rows.map((row) => row.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "bidcommand-rival-profiles.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (!isInternal) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-3 py-8">
+          <Badge variant="nogo">
+            <Lock className="h-3.5 w-3.5" />
+            <span>Internal Only</span>
+          </Badge>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Competitor bid intelligence is strictly restricted to internal YURAPC roles.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">
+            Rivals &amp; Published Bid Results Explorer (Step 4.1)
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Track rival pass rates, wins, % gap to L1, buyers, states, models, and disqualification
+            causes. Sample size <strong>(n = X)</strong> always displays beside every percentage.
+          </p>
+        </div>
+        <Badge variant="gold">
+          <Trophy className="h-3.5 w-3.5" />
+          <span>{results.length} Published Result Rows Loaded</span>
+        </Badge>
+      </div>
+
+      {needsPhase4Sql && (
+        <div className="rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
+          <strong>Phase 4 SQL Not Run Yet:</strong> Run{" "}
+          <code>supabase/migrations/202612250004_phase4_rivals_results.sql</code> &amp;{" "}
+          <code>supabase/seed_phase4_intelligence.sql</code> in Supabase SQL Editor to store
+          published outcomes, rejections, and post-award contracts permanently.
+        </div>
+      )}
+
+      {errorBanner && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-[var(--status-nogo)]/40 bg-[var(--status-nogo-bg)] px-4 py-3 text-sm text-[var(--status-nogo)]"
+        >
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <span>{errorBanner}</span>
+        </div>
+      )}
+
+      {statusMessage && (
+        <div className="flex items-center gap-2 rounded-xl border border-[var(--status-go)]/40 bg-[var(--status-go-bg)] px-4 py-3 text-sm text-[var(--status-go)]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{statusMessage}</span>
+        </div>
+      )}
+
+      {/* Rival Profiles Summary Grid */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <Award className="h-4 w-4 text-[var(--brand-blue)]" />
+            Rival Profiles ({rivalProfiles.length} Bidders Tracked)
+          </CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+              <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <input
+                type="text"
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                placeholder="Filter bidder, buyer, model..."
+                className="bg-transparent text-xs focus:outline-none"
+              />
+            </div>
+            <select
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="ALL">All States</option>
+              {uniqueStates.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" variant="secondary" onClick={exportRivalsCsv}>
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="overflow-x-auto p-0">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-xs uppercase text-[var(--text-secondary)]">
+              <tr>
+                <th className="px-4 py-2.5">Bidder</th>
+                <th className="px-4 py-2.5">Bids (n)</th>
+                <th className="px-4 py-2.5">Tech Pass Rate</th>
+                <th className="px-4 py-2.5">Win Rate</th>
+                <th className="px-4 py-2.5">Avg Gap to L1</th>
+                <th className="px-4 py-2.5">States, Buyers &amp; Rejection Notes</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
+              {rivalProfiles.map((profile) => (
+                <tr key={profile.bidderName} className="align-top hover:bg-[var(--bg-muted)]/30">
+                  <td className="px-4 py-3">
+                    <div className="font-bold text-[var(--text-primary)]">{profile.bidderName}</div>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {profile.models.map((m) => (
+                        <Badge key={m} variant="brand">
+                          <span>{m}</span>
+                        </Badge>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 font-mono font-bold">n = {profile.totalBids}</td>
+                  <td className="px-4 py-3">
+                    <Badge
+                      variant={
+                        (profile.technicalPassRatePct ?? 0) >= 75
+                          ? "go"
+                          : (profile.technicalPassRatePct ?? 0) >= 40
+                          ? "fix"
+                          : "nogo"
+                      }
+                    >
+                      <span>{profile.technicalPassDisplay}</span>
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge variant={profile.wins > 0 ? "gold" : "neutral"}>
+                      <span>{profile.winRateDisplay}</span>
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 font-mono font-semibold">{profile.avgGapDisplay}</td>
+                  <td className="px-4 py-3">
+                    <div>
+                      <strong>States:</strong> {profile.states.join(", ") || "—"} •{" "}
+                      <strong>Buyers:</strong> {profile.buyers.join(", ")}
+                    </div>
+                    {profile.rejectionReasons.length > 0 && (
+                      <div className="mt-1 text-[var(--status-nogo)]">
+                        Rejections: {profile.rejectionReasons.join(" | ")}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+
+      {/* Import Published Result Form */}
+      {canImport && (
+        <Card>
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Upload className="h-4 w-4 text-[var(--brand-blue)]" />
+              Import Published Tender Outcomes (Updates Rejection Library Pending Human Review)
+            </CardTitle>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant={importMode === "single" ? "primary" : "secondary"}
+                onClick={() => setImportMode("single")}
+              >
+                Single Result Form
+              </Button>
+              <Button
+                size="sm"
+                variant={importMode === "csv" ? "primary" : "secondary"}
+                onClick={() => setImportMode("csv")}
+              >
+                Bulk CSV Paste
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleImport} className="flex flex-col gap-3">
+              {importMode === "csv" ? (
+                <textarea
+                  rows={4}
+                  value={csvText}
+                  onChange={(e) => setCsvText(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 font-mono text-xs"
+                />
+              ) : (
+                <div className="grid gap-3 md:grid-cols-4">
+                  <input
+                    type="text"
+                    placeholder="Portal"
+                    value={portalName}
+                    onChange={(e) => setPortalName(e.target.value)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Bid Number"
+                    value={bidNumber}
+                    onChange={(e) => setBidNumber(e.target.value)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Bidder Name"
+                    value={bidderName}
+                    onChange={(e) => setBidderName(e.target.value)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Buyer & Title"
+                    value={tenderTitle}
+                    onChange={(e) => setTenderTitle(e.target.value)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Buyer Name"
+                    value={buyerName}
+                    onChange={(e) => setBuyerName(e.target.value)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="State (MH, DL)"
+                    value={stateCode}
+                    onChange={(e) => setStateCode(e.target.value.toUpperCase())}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Model Family"
+                    value={modelFamily}
+                    onChange={(e) => setModelFamily(e.target.value)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Bidder Price ₹"
+                      value={unitPrice}
+                      onChange={(e) => setUnitPrice(e.target.value)}
+                      className="w-1/2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="L1 Price ₹"
+                      value={l1Price}
+                      onChange={(e) => setL1Price(e.target.value)}
+                      className="w-1/2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 text-xs md:col-span-2">
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={technicalQualified}
+                        onChange={(e) => setTechnicalQualified(e.target.checked)}
+                      />
+                      <span>Passed Technical Evaluation</span>
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={wonContract}
+                        onChange={(e) => setWonContract(e.target.checked)}
+                      />
+                      <span>Won Contract (L1)</span>
+                    </label>
+                  </div>
+                  {!technicalQualified && (
+                    <input
+                      type="text"
+                      placeholder="Technical Rejection Reason (adds to Rejection Library for human review)"
+                      value={rejectionReason}
+                      onChange={(e) => setRejectionReason(e.target.value)}
+                      className="rounded-lg border border-[var(--status-nogo)]/40 bg-[var(--bg-surface)] px-3 py-2 text-sm md:col-span-2"
+                    />
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <Button type="submit" disabled={saving}>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{saving ? "Importing..." : "Import Published Result"}</span>
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Raw Published Result Ledger */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            Imported Published Results Ledger ({filteredResults.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-[var(--border-subtle)] p-0 text-xs">
+          {filteredResults.map((row) => (
+            <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold">{row.bidder_name}</span>
+                  <Badge variant="brand">
+                    <span>
+                      {row.portal_name} • {row.bid_number}
+                    </span>
+                  </Badge>
+                  <Badge variant={row.technical_qualified ? "go" : "nogo"}>
+                    {row.technical_qualified ? (
+                      <CheckCircle2 className="h-3 w-3" />
+                    ) : (
+                      <XCircle className="h-3 w-3" />
+                    )}
+                    <span>{row.technical_qualified ? "Tech Pass" : "Disqualified"}</span>
+                  </Badge>
+                  {row.won_contract && (
+                    <Badge variant="gold">
+                      <span>L1 Winner</span>
+                    </Badge>
+                  )}
+                </div>
+                <div className="mt-1 text-[var(--text-secondary)]">
+                  {row.tender_title} • {row.buyer_name} ({row.state_code || "IN"})
+                  {row.rejection_reason && (
+                    <span className="ml-2 text-[var(--status-nogo)]">
+                      — {row.rejection_reason}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="text-right font-mono">
+                <div>
+                  Quote: {formatInrExact(row.unit_price_incl_gst_inr)} | L1:{" "}
+                  {formatInrExact(row.l1_unit_price_incl_gst_inr)}
+                </div>
+                {row.gap_to_l1_percent !== null && (
+                  <div className="text-[var(--text-secondary)]">
+                    Gap to L1: {row.gap_to_l1_percent > 0 ? `+${row.gap_to_l1_percent}%` : `${row.gap_to_l1_percent}%`}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

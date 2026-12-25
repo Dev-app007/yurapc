@@ -163,7 +163,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "rivals",
     label: "Rivals & Results",
     href: "/workspace/rivals",
-    phaseBadge: "Phase 4",
+    phaseBadge: "Live",
     section: "intelligence",
     roles: ALL_INTERNAL_ROLES,
   },
