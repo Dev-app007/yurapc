@@ -171,7 +171,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "post-award",
     label: "Post-Award & EMD",
     href: "/workspace/post-award",
-    phaseBadge: "Phase 4",
+    phaseBadge: "Live",
     section: "intelligence",
     roles: ["admin", "leadership", "bid_manager", "bid_executive", "finance"],
   },

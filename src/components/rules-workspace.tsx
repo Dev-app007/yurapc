@@ -15,6 +15,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DEFAULT_ELIGIBILITY_RULES, type EligibilityRuleRecord } from "@/lib/qualification";
+import {
+  INITIAL_SAMPLE_REJECTION_LIBRARY,
+  type RejectionLibraryRecord,
+} from "@/lib/post-award-rejections";
 import { ALL_INTERNAL_ROLES } from "@/lib/roles";
 
 export function RulesWorkspace() {
@@ -23,7 +27,11 @@ export function RulesWorkspace() {
   const canEditRules = role === "admin" || role === "bid_manager" || role === "leadership";
 
   const [rules, setRules] = useState<EligibilityRuleRecord[]>(DEFAULT_ELIGIBILITY_RULES);
+  const [rejections, setRejections] = useState<RejectionLibraryRecord[]>(
+    INITIAL_SAMPLE_REJECTION_LIBRARY
+  );
   const [needsPhase2Sql, setNeedsPhase2Sql] = useState(false);
+  const [needsPhase4Sql, setNeedsPhase4Sql] = useState(false);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [draftConfigs, setDraftConfigs] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -62,10 +70,75 @@ export function RulesWorkspace() {
       .catch(() => {
         // Fallback to defaults
       });
+    fetch("/api/rejection-library")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rej) => {
+        if (cancelled || !rej) return;
+        setNeedsPhase4Sql(Boolean(rej.needsPhase4Sql));
+        setRejections(
+          (rej.rejections ?? INITIAL_SAMPLE_REJECTION_LIBRARY) as RejectionLibraryRecord[]
+        );
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [isInternal]);
+
+  const handleReviewRejection = async (
+    rej: RejectionLibraryRecord,
+    nextStatus: "HUMAN_APPROVED" | "DISMISSED"
+  ) => {
+    if (!canEditRules) return;
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setSavingKey(`rej-${rej.id}`);
+    try {
+      if (needsPhase4Sql) {
+        setRejections((prev) =>
+          prev.map((item) =>
+            item.id === rej.id ? { ...item, approval_status: nextStatus } : item
+          )
+        );
+        setStatusMessage(
+          nextStatus === "HUMAN_APPROVED"
+            ? `Approved rejection learning in preview mode (run Phase 4 SQL to persist rule v+1).`
+            : `Dismissed rejection proposal in preview mode.`
+        );
+        return;
+      }
+
+      const res = await fetch("/api/rejection-library", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "review",
+          rejectionId: rej.id,
+          nextStatus,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorBanner(json.error ?? "Failed to update rejection library.");
+        return;
+      }
+      setRejections((prev) =>
+        prev.map((item) => (item.id === rej.id ? (json.rejection as RejectionLibraryRecord) : item))
+      );
+      if (json.updatedRuleVersion) {
+        await loadRules();
+      }
+      setStatusMessage(
+        nextStatus === "HUMAN_APPROVED"
+          ? `Approved & applied rule patch for "${rej.proposed_rule_key}"${
+              json.updatedRuleVersion ? ` (v${json.updatedRuleVersion})` : ""
+            }.`
+          : `Dismissed rejection proposal "${rej.bid_number}".`
+      );
+    } finally {
+      setSavingKey(null);
+    }
+  };
 
   const handleSaveRule = async (
     rule: EligibilityRuleRecord,
@@ -247,13 +320,91 @@ export function RulesWorkspace() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            Disqualification &amp; Rejection Library (Phase 4 Link)
+          <CardTitle className="flex items-center justify-between gap-2 text-base">
+            <span>
+              Disqualification &amp; Rejection Library ({rejections.length} Learned Cases)
+            </span>
+            <Badge variant="gold">
+              <span>Human Approval Required Before Rule Update</span>
+            </Badge>
           </CardTitle>
         </CardHeader>
-        <CardContent className="text-sm text-[var(--text-secondary)]">
-          When published bid rejection reasons are imported in Phase 4, BidCommand will propose updates
-          to the eligibility rules above—and <strong>never auto-apply any rule change without human sign-off</strong>.
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-xs text-[var(--text-secondary)]">
+            Published disqualifications imported in Rivals &amp; Results propose rule refinements
+            below. Rules above are <strong>never modified automatically</strong> until an authorised
+            human clicks <strong>Approve &amp; Apply Rule Update</strong>.
+          </p>
+
+          <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
+            {rejections.map((rej) => (
+              <div
+                key={rej.id}
+                className="flex flex-col justify-between gap-3 p-3 sm:flex-row sm:items-center"
+              >
+                <div className="flex flex-col gap-1 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold">{rej.bidder_name}</span>
+                    <Badge variant="brand">
+                      <span>
+                        {rej.portal_name} • {rej.bid_number}
+                      </span>
+                    </Badge>
+                    <Badge variant="fix">
+                      <span>{rej.rule_category}</span>
+                    </Badge>
+                    <Badge
+                      variant={
+                        rej.approval_status === "HUMAN_APPROVED"
+                          ? "go"
+                          : rej.approval_status === "DISMISSED"
+                          ? "neutral"
+                          : "gold"
+                      }
+                    >
+                      <span>{rej.approval_status}</span>
+                    </Badge>
+                  </div>
+                  <p className="text-[var(--text-primary)]">
+                    Rejection Reason: <strong>{rej.rejection_reason}</strong>
+                  </p>
+                  {rej.proposed_rule_key && (
+                    <div className="font-mono text-[11px] text-[var(--text-secondary)]">
+                      Proposed Target Rule: <strong>{rej.proposed_rule_key}</strong> • Patch:{" "}
+                      {JSON.stringify(rej.proposed_rule_patch)}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    disabled={
+                      !canEditRules ||
+                      savingKey === `rej-${rej.id}` ||
+                      rej.approval_status === "HUMAN_APPROVED"
+                    }
+                    onClick={() => handleReviewRejection(rej, "HUMAN_APPROVED")}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Approve &amp; Apply Rule Update</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={
+                      !canEditRules ||
+                      savingKey === `rej-${rej.id}` ||
+                      rej.approval_status === "DISMISSED"
+                    }
+                    onClick={() => handleReviewRejection(rej, "DISMISSED")}
+                  >
+                    <span>Dismiss</span>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
     </div>
