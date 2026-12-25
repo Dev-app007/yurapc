@@ -19,7 +19,7 @@ export async function GET() {
       admin
         .from("tenders")
         .select(
-          "id, portal_name, bid_number, title, buyer_name, department_name, state_code, category, estimated_value_inr, emd_amount_inr, closing_at, stage, match_status, match_score, match_reasons, matched_products, corrigendum_count, is_sample_data, created_at"
+          "id, portal_name, bid_number, title, buyer_name, department_name, state_code, category, estimated_value_inr, emd_amount_inr, closing_at, stage, skip_reason, match_status, match_score, match_reasons, matched_products, corrigendum_count, is_sample_data, created_at"
         )
         .order("created_at", { ascending: false })
         .limit(100),
