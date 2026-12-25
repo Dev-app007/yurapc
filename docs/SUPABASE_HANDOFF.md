@@ -1,42 +1,31 @@
-# Supabase Setup & Agent Handoff Instructions (Phase 1, Step 1.1 → 1.2)
+# Supabase Setup & Agent Handoff Instructions (Phases 1 → 4)
 
-Follow these exact steps to connect BidCommand to a **$0 Free Plan** Supabase project for **`tarderdev25007@gmail.com`**.
+Follow these exact steps to finish database setup on a **$0 Free Plan** Supabase project for BidCommand (YURAPC).
 
 ## 1. Strict Rules
-- **Free Tier Only ($0):** Use Supabase **Free Plan ($0/month)** only. Do not enable paid add-ons or paid AI providers.
-- **Region:** Create project `bidcommand` in **South Asia (Mumbai)** (`ap-south-1`).
+- **Free Tier Only ($0):** Use Supabase **Free Plan ($0/month)** only. Do not enable paid AI providers unless YURAPC explicitly switches them ON in `/admin`.
 - **Protect Secrets:**
   - NEVER commit `.env.local` to Git (`.env*` is ignored by `.gitignore`).
-  - NEVER print `SUPABASE_SECRET_KEY` or the database password into chat responses.
+  - NEVER print `SUPABASE_SECRET_KEY`, AI API keys, or database passwords into chat logs or responses.
 - **Protect Guardrails:**
-  - Leave `approved_public_page` (`is_enabled = false`) and all `paid` rows in `ai_provider_configs` (`is_enabled = false`) turned **OFF**.
+  - Keep `approved_public_page` (`is_enabled = false`) and all `paid` rows in `ai_provider_configs` (`is_enabled = false`) turned **OFF** until explicitly enabled by Admin/Legal.
   - Never add government portal credentials, passwords, OTPs, or DSC certificates.
-- **Do Not Modify App Code (`src/` or `tests/`):** Only provision Supabase, run the two SQL scripts below, create the Admin user profile, and populate `.env.local`.
+- **Do Not Modify App Code (`src/` or `worker/`):** Only apply SQL in Supabase and verify `/admin` readiness.
 
-## 2. Step-by-Step Execution
-1. **Create or Verify the Supabase Project:**
-   - Sign into Supabase as `tarderdev25007@gmail.com`.
-   - Use or create organization `YURAPC` on the **Free** plan.
-   - Create project `bidcommand` in region `ap-south-1` (Mumbai) if not yet created.
-2. **Apply Phase 1 SQL Files in Exact Order:**
-   - Run `supabase/migrations/202612250001_phase1_foundation.sql`
-   - Run `supabase/seed_sample.sql`
-   - Confirm:
-     - `public.tender_sources` has **5** rows (`approved_public_page` has `is_enabled = false`).
-     - `public.ai_provider_configs` has **13** rows (all `paid` rows have `is_enabled = false`).
-     - Row-Level Security (RLS) is enabled on every `public.*` table.
-3. **Create the First Admin Account:**
-   - Create/invite the admin user in Supabase Auth (`tarderdev25007@gmail.com` or YURAPC admin email).
-   - Insert the matching row into `public.user_profiles` with `role = 'admin'` and `is_active = true`.
-4. **Update `.env.local`:**
-   - Set these three values in `/Users/itech/.gemini/antigravity/scratch/bidcommand/.env.local` (leave AI keys blank for Phase 1):
-     ```env
-     NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<sb_publishable_...>
-     SUPABASE_SECRET_KEY=<sb_secret_...>
-     ```
-5. **Verify Before Handing Back:**
-   - Restart `npm run dev` on port `3000` so Next.js reloads `.env.local`.
-   - Run `npm test` (all 14 tests in `tests/step1-foundation.test.ts` must pass).
-   - Check `git status` (working tree clean; `.env.local` not tracked).
-   - Confirm `http://localhost:3000` shows the green **Supabase Connected** badge without printing any secret keys.
+## 2. Database Setup Steps
+1. **Verify Phase 1 Tables (already applied if `/api/setup-status` reports `phase1.ready: true`):**
+   - If starting fresh on a new Supabase project, run in order:
+     1. `supabase/migrations/202612250001_phase1_foundation.sql`
+     2. `supabase/seed_sample.sql`
+2. **Apply Consolidated Phases 2, 3, and 4 Schema + Sample Seeds (One Paste):**
+   - Open your Supabase project's **SQL Editor** (`/sql/new`).
+   - Copy and run the entire consolidated idempotent script:
+     - `supabase/setup_phases_2_to_4.sql`
+   - That single script safely creates all Phase 2 (Catalogue, Vault, Extractions, Matrix, Representations, Clarifications), Phase 3 (Bid Workspaces, ZIP Exports, Isolated SI Partner Deals, Pricing Desk), and Phase 4 (Rivals, Rejection Library, Post-Award Contracts) tables, Row-Level Security policies, indexes, sample defaults (`[SAMPLE DATA]`), and reloads the Supabase Data API schema cache (`notify pgrst, 'reload schema'`).
+3. **Verify in BidCommand:**
+   - Open `http://localhost:3000/admin` (or call `GET /api/setup-status`).
+   - Click **Re-check DB** — all 4 phase badges (**Phase 1**, **Phase 2**, **Phase 3**, **Phase 4**) should show **Live**.
+   - *(Optional)* Click **Load [SAMPLE DATA] Tenders** on `/admin` if you want 4 clearly marked `[SAMPLE DATA]` GeM/CPPP/PSU tenders loaded before uploading real tenders.
+   - Verify all 10 YURAPC certificates show **UNVERIFIED** and MSME shows **UNCONFIRMED** on `/workspace/catalogue-vault` until real certificate files, numbers, and expiry dates are uploaded.
+4. **Before Public Production Deployment:**
+   - Confirm `BIDCOMMAND_DEV_DIRECT_ACCESS=false` (never used in `NODE_ENV=production`) and verify Supabase Auth sign-in (`user_profiles`) + real email delivery (or SMTP) for your YURAPC team and SI Partners.
