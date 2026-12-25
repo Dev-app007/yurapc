@@ -21,8 +21,30 @@ export async function POST(request: Request) {
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const rawPreviewText = new TextDecoder("latin1").decode(bytes.slice(0, 200_000));
-  const hints = extractDigitalPdfHints(rawPreviewText);
+  let previewText = "";
+  const workerUrl = (process.env.PYTHON_WORKER_URL || "http://127.0.0.1:8001").replace(/\/$/, "");
+  try {
+    const ocrForm = new FormData();
+    ocrForm.append("file", new Blob([bytes], { type: file.type || "application/pdf" }), file.name);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const ocrRes = await fetch(`${workerUrl}/ocr`, {
+      method: "POST",
+      body: ocrForm,
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (ocrRes.ok) {
+      const ocrJson = (await ocrRes.json()) as { pages?: Array<{ text?: string }> };
+      previewText = (ocrJson.pages ?? []).map((p) => p.text ?? "").join("\n").slice(0, 200_000);
+    }
+  } catch {
+    // Worker offline or compressed stream fallback below
+  }
+  if (!previewText.trim()) {
+    previewText = new TextDecoder("latin1").decode(bytes.slice(0, 200_000));
+  }
+  const hints = extractDigitalPdfHints(previewText);
 
   const portalName = String(formData.get("portalName") ?? hints.detectedPortal ?? "").trim();
   const bidNumber = String(formData.get("bidNumber") ?? hints.detectedBidNumber ?? "").trim();

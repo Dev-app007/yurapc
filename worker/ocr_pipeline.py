@@ -187,10 +187,15 @@ def _extract_with_pymupdf_or_pypdf(pdf_bytes: bytes) -> List[str]:
             doc.close()
 
     if importlib.util.find_spec("pypdf"):
-        import pypdf  # type: ignore
+        try:
+            import pypdf  # type: ignore
 
-        reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-        return [(page.extract_text() or "") for page in reader.pages]
+            reader = pypdf.PdfReader(io.BytesIO(pdf_bytes), strict=False)
+            extracted = [(page.extract_text() or "") for page in reader.pages]
+            if sum(len(p.strip()) for p in extracted) >= 20:
+                return extracted
+        except Exception:
+            pass
 
     return _pure_python_extract_digital_pdf(pdf_bytes)
 

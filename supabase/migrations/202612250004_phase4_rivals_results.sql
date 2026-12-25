@@ -115,29 +115,62 @@ alter table public.published_bid_results enable row level security;
 alter table public.rejection_library enable row level security;
 alter table public.post_award_contracts enable row level security;
 
+drop policy if exists published_results_select_internal on public.published_bid_results;
+drop policy if exists published_results_write_internal on public.published_bid_results;
+drop policy if exists published_results_insert_internal on public.published_bid_results;
+drop policy if exists published_results_update_internal on public.published_bid_results;
+drop policy if exists published_results_delete_internal on public.published_bid_results;
+
 create policy published_results_select_internal on public.published_bid_results
   for select to authenticated
   using ((select private.is_internal_user()));
-
-create policy published_results_write_internal on public.published_bid_results
-  for all to authenticated
+create policy published_results_insert_internal on public.published_bid_results
+  for insert to authenticated
+  with check ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'bid_executive'));
+create policy published_results_update_internal on public.published_bid_results
+  for update to authenticated
   using ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'bid_executive'))
   with check ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'bid_executive'));
+create policy published_results_delete_internal on public.published_bid_results
+  for delete to authenticated
+  using ((select private.current_user_role()) in ('admin', 'leadership'));
+
+drop policy if exists rejection_library_select_internal on public.rejection_library;
+drop policy if exists rejection_library_write_privileged on public.rejection_library;
+drop policy if exists rejection_library_insert_privileged on public.rejection_library;
+drop policy if exists rejection_library_update_privileged on public.rejection_library;
+drop policy if exists rejection_library_delete_privileged on public.rejection_library;
 
 create policy rejection_library_select_internal on public.rejection_library
   for select to authenticated
   using ((select private.is_internal_user()));
-
-create policy rejection_library_write_privileged on public.rejection_library
-  for all to authenticated
+create policy rejection_library_insert_privileged on public.rejection_library
+  for insert to authenticated
+  with check ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager'));
+create policy rejection_library_update_privileged on public.rejection_library
+  for update to authenticated
   using ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager'))
   with check ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager'));
+create policy rejection_library_delete_privileged on public.rejection_library
+  for delete to authenticated
+  using ((select private.current_user_role()) = 'admin');
+
+drop policy if exists post_award_select_authorized on public.post_award_contracts;
+drop policy if exists post_award_write_authorized on public.post_award_contracts;
+drop policy if exists post_award_insert_authorized on public.post_award_contracts;
+drop policy if exists post_award_update_authorized on public.post_award_contracts;
+drop policy if exists post_award_delete_authorized on public.post_award_contracts;
 
 create policy post_award_select_authorized on public.post_award_contracts
   for select to authenticated
   using ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'bid_executive', 'finance'));
-
-create policy post_award_write_authorized on public.post_award_contracts
-  for all to authenticated
+create policy post_award_insert_authorized on public.post_award_contracts
+  for insert to authenticated
+  with check ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'finance'));
+create policy post_award_update_authorized on public.post_award_contracts
+  for update to authenticated
   using ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'finance'))
   with check ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'finance'));
+create policy post_award_delete_authorized on public.post_award_contracts
+  for delete to authenticated
+  using ((select private.current_user_role()) = 'admin');

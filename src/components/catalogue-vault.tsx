@@ -6,10 +6,8 @@ import {
   Building2,
   CheckCircle2,
   Cpu,
-  Database,
   FileCheck2,
   Lock,
-  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Upload,
@@ -30,6 +28,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 
 function subscribeMinute(onChange: () => void) {
   const timer = window.setInterval(onChange, 60_000);
@@ -320,33 +319,12 @@ export function CatalogueVaultWorkspace() {
 
       {/* Phase 2 SQL Pending Notice */}
       {needsPhase2Sql && (
-        <div className="flex flex-col gap-3 rounded-xl border-2 border-[var(--brand-gold)] bg-[var(--brand-gold-bg)] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-semibold text-[var(--brand-gold)]">
-              <Database className="h-4 w-4" />
-              <span>One-Time Phase 2 Database Setup Needed in Supabase SQL Editor</span>
-            </div>
-            <Button size="sm" variant="secondary" onClick={loadVault}>
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Refresh Vault</span>
-            </Button>
-          </div>
-          <p className="text-xs text-[var(--text-primary)]">
-            You are viewing safe defaults right now. To save uploaded certificates, MSME confirmation,
-            and product specs to Supabase: open{" "}
-            <a
-              href="https://supabase.com/dashboard/project/liwewlsyqwmqvraikovj/sql/new"
-              target="_blank"
-              rel="noreferrer"
-              className="font-semibold underline text-[var(--brand-blue)]"
-            >
-              your Supabase SQL Editor
-            </a>{" "}
-            and run <code className="font-mono">supabase/migrations/202612250002_phase2_qualify.sql</code>{" "}
-            followed by <code className="font-mono">supabase/seed_phase2_catalogue.sql</code>, then
-            click <strong>Refresh Vault</strong>.
-          </p>
-        </div>
+        <PhaseSqlBanner
+          phaseLabel="Phase 2"
+          description="You are viewing safe defaults. Complete the one-click Phases 2–4 SQL setup in Admin to save uploaded certificates, MSME status, and product specs permanently."
+          onRefresh={loadVault}
+          refreshLabel="Refresh Vault"
+        />
       )}
 
       {banner && (

@@ -16,6 +16,7 @@ import {
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
 import {
@@ -224,12 +225,10 @@ export function RivalsExplorer() {
       </div>
 
       {needsPhase4Sql && (
-        <div className="rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
-          <strong>Phase 4 SQL Not Run Yet:</strong> Run{" "}
-          <code>supabase/migrations/202612250004_phase4_rivals_results.sql</code> &amp;{" "}
-          <code>supabase/seed_phase4_intelligence.sql</code> in Supabase SQL Editor to store
-          published outcomes, rejections, and post-award contracts permanently.
-        </div>
+        <PhaseSqlBanner
+          phaseLabel="Phase 4"
+          description="Showing [SAMPLE DATA] rival benchmarks in preview mode. Complete Phases 2–4 SQL setup in Admin to store published outcomes permanently."
+        />
       )}
 
       {errorBanner && (

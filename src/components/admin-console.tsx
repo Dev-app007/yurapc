@@ -5,14 +5,19 @@ import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Cpu,
+  Database,
   Download,
+  ExternalLink,
   Lock,
   Power,
+  RefreshCw,
   Scale,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import {
   INITIAL_AI_ENGINES,
@@ -50,7 +55,36 @@ export function AdminConsole() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [auditSearch, setAuditSearch] = useState("");
+  const [setupStatus, setSetupStatus] = useState<{
+    supabaseSqlEditorUrl: string | null;
+    allPhasesReady: boolean;
+    phases: {
+      phase1: { ready: boolean; rowCount: number };
+      phase2: { ready: boolean; rowCount: number };
+      phase3: { ready: boolean; rowCount: number };
+      phase4: { ready: boolean; rowCount: number };
+    };
+  } | null>(null);
+  const [setupNotice, setSetupNotice] = useState<string | null>(null);
+  const [copyingSql, setCopyingSql] = useState(false);
+  const [seedingSampleTenders, setSeedingSampleTenders] = useState(false);
   const nextLogIdRef = React.useRef<number>(100);
+
+  const loadSetupStatus = useCallback(() => {
+    if (!liveUser || !canReadAudit) return;
+    fetch("/api/setup-status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.phases) {
+          setSetupStatus({
+            supabaseSqlEditorUrl: data.supabaseSqlEditorUrl ?? null,
+            allPhasesReady: Boolean(data.allPhasesReady),
+            phases: data.phases,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [liveUser, canReadAudit]);
 
   const loadFromSupabase = useCallback(() => {
     if (!liveUser || !canReadAudit) return;
@@ -114,7 +148,58 @@ export function AdminConsole() {
 
   useEffect(() => {
     loadFromSupabase();
-  }, [loadFromSupabase]);
+    loadSetupStatus();
+  }, [loadFromSupabase, loadSetupStatus]);
+
+  const handleCopySetupSql = async () => {
+    setCopyingSql(true);
+    setSetupNotice(null);
+    try {
+      const res = await fetch("/api/setup-status?includeSql=1");
+      const data = (await res.json()) as { sqlBundle?: string; error?: string };
+      if (!res.ok || !data.sqlBundle) {
+        setSetupNotice(data.error ?? "Could not load consolidated setup SQL.");
+      } else {
+        await navigator.clipboard.writeText(data.sqlBundle);
+        setSetupNotice(
+          "Copied complete Phases 2–4 SQL (idempotent). Click 'Open Supabase SQL Editor', paste, and press Run."
+        );
+      }
+    } catch {
+      setSetupNotice("Clipboard copy failed — open supabase/setup_phases_2_to_4.sql directly.");
+    } finally {
+      setCopyingSql(false);
+    }
+  };
+
+  const handleSeedSampleTenders = async () => {
+    setSeedingSampleTenders(true);
+    setSetupNotice(null);
+    try {
+      const res = await fetch("/api/setup-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "seed_sample_tenders" }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        insertedCount?: number;
+        duplicateCount?: number;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        setSetupNotice(json.error ?? "Failed to seed sample pipeline tenders.");
+      } else {
+        setSetupNotice(
+          `Added ${json.insertedCount ?? 0} [SAMPLE DATA] tender(s) (${json.duplicateCount ?? 0} already present).`
+        );
+        loadSetupStatus();
+        loadFromSupabase();
+      }
+    } finally {
+      setSeedingSampleTenders(false);
+    }
+  };
 
   const handleToggleSource = async (
     source: TenderSourceRecord,
@@ -350,6 +435,119 @@ export function AdminConsole() {
           <ShieldAlert className="h-4 w-4 shrink-0" />
           <span>{errorBanner}</span>
         </div>
+      )}
+
+      {setupStatus && (
+        <Card>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <Database className="h-4 w-4 text-[var(--brand-blue)]" />
+              <span>Supabase Database Readiness (Phases 1–4)</span>
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={setupStatus.allPhasesReady ? "go" : "fix"}>
+                {setupStatus.allPhasesReady ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>All 4 Phases Connected</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    <span>Phases 2–4 SQL Pending</span>
+                  </>
+                )}
+              </Badge>
+              <Button size="sm" variant="secondary" onClick={loadSetupStatus}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Re-check DB</span>
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {(
+                [
+                  ["Phase 1: Intake & Sources", setupStatus.phases.phase1, "tenders"],
+                  ["Phase 2: Vault & Qualify", setupStatus.phases.phase2, "products"],
+                  ["Phase 3: Prep & Pricing", setupStatus.phases.phase3, "workspaces"],
+                  ["Phase 4: Rivals & Awards", setupStatus.phases.phase4, "results"],
+                ] as const
+              ).map(([label, state, countLabel]) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold">{label}</div>
+                    <div className="text-[var(--text-secondary)]">
+                      {state.ready ? `${state.rowCount} ${countLabel}` : "Run setup SQL"}
+                    </div>
+                  </div>
+                  <Badge variant={state.ready ? "go" : "fix"}>
+                    {state.ready ? (
+                      <>
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>Live</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-3 w-3" />
+                        <span>Pending</span>
+                      </>
+                    )}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+
+            {(!setupStatus.allPhasesReady || setupStatus.phases.phase1.rowCount === 0) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-3 py-2.5 text-xs">
+                <span className="text-[var(--text-secondary)]">
+                  {!setupStatus.allPhasesReady
+                    ? "Copy the one-paste Phases 2–4 SQL bundle, paste it into Supabase SQL Editor, click Run, then click Re-check DB."
+                    : "Database schema is complete! Add optional [SAMPLE DATA] tenders if you want sample pipeline cards to explore."}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!setupStatus.allPhasesReady && isAdmin && (
+                    <Button size="sm" variant="primary" disabled={copyingSql} onClick={handleCopySetupSql}>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>{copyingSql ? "Copying..." : "Copy Phases 2–4 SQL"}</span>
+                    </Button>
+                  )}
+                  {!setupStatus.allPhasesReady && setupStatus.supabaseSqlEditorUrl && (
+                    <a
+                      href={setupStatus.supabaseSqlEditorUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-muted)]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>Open Supabase SQL Editor</span>
+                    </a>
+                  )}
+                  {setupStatus.phases.phase1.ready && setupStatus.phases.phase1.rowCount === 0 && isAdmin && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={seedingSampleTenders}
+                      onClick={handleSeedSampleTenders}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>
+                        {seedingSampleTenders ? "Loading..." : "Load [SAMPLE DATA] Tenders"}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {setupNotice && (
+              <p className="text-xs font-medium text-[var(--brand-blue)]">{setupNotice}</p>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <Card>

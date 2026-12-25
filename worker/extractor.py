@@ -12,6 +12,7 @@ Implements:
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -356,6 +357,143 @@ def _call_gemini_json(api_key: str, model: str, prompt: str) -> Dict[str, Any]:
         data = resp.json()
         text = data["candidates"][0]["content"]["parts"][0]["text"]
         return _extract_json_block(text)
+
+
+def _build_scanned_pdf_prompt(source_file_name: str) -> str:
+    """Create strict Rule #3 JSON prompt for scanned Hindi/English PDF pages."""
+    field_list = "\n".join(f"- {f['key']}: {f['label']}" for f in REQUIRED_EXTRACTION_FIELDS)
+    return (
+        "You are BidCommand's scanned government tender reader & extractor for YURAPC (India IT hardware OEM).\n"
+        "Read every page of the attached scanned PDF carefully (Hindi Devanagari and/or English).\n"
+        "NEVER invent numbers, certificates, or prices.\n"
+        "Return strict JSON: {\"extractions\": [{\"field_key\": ..., \"field_label\": ..., "
+        "\"extracted_value_text\": ..., \"extracted_payload\": {...}, \"source_file_name\": "
+        f"\"{source_file_name}\", \"page_number\": <int >= 1>, \"source_snippet\": \"<exact verbatim quote>\", "
+        "\"confidence_score\": <0..100>}]}.\n"
+        f"Target fields:\n{field_list}"
+    )
+
+
+def _call_gemini_pdf_multimodal(
+    api_key: str,
+    model: str,
+    source_file_name: str,
+    pdf_bytes: bytes,
+) -> Dict[str, Any]:
+    """Read scanned Hindi/English PDFs directly via Gemini native multimodal PDF support."""
+    if len(pdf_bytes) > 18 * 1024 * 1024:
+        raise ValueError("Scanned PDF exceeds 18 MB inline limit for Gemini REST API.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    encoded_pdf = base64.b64encode(pdf_bytes).decode("ascii")
+    prompt = _build_scanned_pdf_prompt(source_file_name)
+    with httpx.Client(timeout=45.0) as client:
+        resp = client.post(
+            url,
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+            json={
+                "contents": [
+                    {
+                        "parts": [
+                            {"text": prompt},
+                            {"inlineData": {"mimeType": "application/pdf", "data": encoded_pdf}},
+                        ]
+                    }
+                ],
+                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+            },
+        )
+        if resp.status_code == 429:
+            raise PermissionError("RATE_LIMITED: Gemini free tier 429")
+        resp.raise_for_status()
+        data = resp.json()
+        text = data["candidates"][0]["content"]["parts"][0]["text"]
+        return _extract_json_block(text)
+
+
+def run_scanned_pdf_multimodal_extraction(
+    source_file_name: str,
+    pdf_bytes: bytes,
+    provider_chain: Optional[List[Dict[str, Any]]] = None,
+    custom_pdf_invoker: Optional[Callable[[str, bytes], Dict[str, Any]]] = None,
+) -> BidExtractionBundle:
+    """Zero-binary scanned PDF extraction using Gemini Free/Paid multimodal when local OCR yields 0 chars."""
+    chain = [
+        p
+        for p in (
+            provider_chain
+            or [
+                {"engine_key": "gemini_free", "cost_tier": "free", "is_enabled": True},
+                {"engine_key": "gemini_paid", "cost_tier": "paid", "is_enabled": False},
+            ]
+        )
+        if p.get("is_enabled", True) and str(p.get("engine_key")) in ("gemini_free", "gemini_paid")
+    ]
+    if not chain and custom_pdf_invoker:
+        chain = [{"engine_key": "gemini_free", "cost_tier": "free", "is_enabled": True}]
+
+    attempts: List[ProviderAttemptLog] = []
+    for idx, provider in enumerate(chain):
+        engine_key = str(provider["engine_key"])
+        cost_tier = str(provider.get("cost_tier", "free"))
+        next_engine = str(chain[idx + 1]["engine_key"]) if idx + 1 < len(chain) else None
+        t0 = time.monotonic()
+        try:
+            if custom_pdf_invoker:
+                raw_obj = custom_pdf_invoker(engine_key, pdf_bytes)
+            else:
+                key = os.getenv("GEMINI_API_KEY", "").strip()
+                if not key:
+                    raise RuntimeError("GEMINI_API_KEY is not configured.")
+                model = (
+                    "gemini-3-flash-preview"
+                    if engine_key == "gemini_free"
+                    else "gemini-3.1-pro-preview"
+                )
+                raw_obj = _call_gemini_pdf_multimodal(key, model, source_file_name, pdf_bytes)
+
+            raw_list = raw_obj.get("extractions")
+            if not isinstance(raw_list, list) or len(raw_list) == 0:
+                raise ValueError("Multimodal PDF extractor returned empty 'extractions' array.")
+
+            validated = [
+                ExtractedRequirementCitation.model_validate(
+                    _normalize_citation_item(item, source_file_name)
+                )
+                for item in raw_list
+            ]
+            attempts.append(
+                ProviderAttemptLog(
+                    engine_key=engine_key,
+                    cost_tier=cost_tier,
+                    outcome="succeeded",
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    estimated_cost_inr=0.0 if cost_tier == "free" else 2.5,
+                    detail=f"Extracted {len(validated)} scanned PDF citation(s) directly via multimodal OCR.",
+                )
+            )
+            return BidExtractionBundle(
+                source_file_name=source_file_name,
+                ocr_tool_used="gemini_multimodal_pdf_ocr",
+                llm_provider_used=engine_key,
+                extractions=validated,
+                attempts=attempts,
+            )
+        except Exception as exc:
+            attempts.append(
+                ProviderAttemptLog(
+                    engine_key=engine_key,
+                    cost_tier=cost_tier,
+                    outcome=_classify_provider_error(exc),
+                    failover_to_engine=next_engine,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    estimated_cost_inr=0.0,
+                    detail=_redact_secret_detail(str(exc)),
+                )
+            )
+
+    raise RuntimeError(
+        "Scanned PDF yielded no readable text locally and Gemini multimodal OCR did not succeed."
+    )
 
 
 def _call_ollama_json(base_url: str, model: str, prompt: str) -> Dict[str, Any]:

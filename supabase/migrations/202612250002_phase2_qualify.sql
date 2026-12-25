@@ -218,49 +218,101 @@ alter table public.qualification_matrix_items enable row level security;
 alter table public.restrictive_clauses_and_representations enable row level security;
 alter table public.buyer_clarifications enable row level security;
 
+drop policy if exists company_compliance_select_internal on public.company_compliance_profile;
+drop policy if exists company_compliance_write_privileged on public.company_compliance_profile;
+drop policy if exists company_compliance_insert_privileged on public.company_compliance_profile;
+drop policy if exists company_compliance_update_privileged on public.company_compliance_profile;
+drop policy if exists company_compliance_delete_privileged on public.company_compliance_profile;
+
 create policy company_compliance_select_internal on public.company_compliance_profile
   for select to authenticated using ((select private.is_internal_user()));
-create policy company_compliance_write_privileged on public.company_compliance_profile
-  for all to authenticated
+create policy company_compliance_insert_privileged on public.company_compliance_profile
+  for insert to authenticated
+  with check ((select private.current_user_role()) in ('admin', 'leadership', 'finance', 'bid_manager'));
+create policy company_compliance_update_privileged on public.company_compliance_profile
+  for update to authenticated
   using ((select private.current_user_role()) in ('admin', 'leadership', 'finance', 'bid_manager'))
   with check ((select private.current_user_role()) in ('admin', 'leadership', 'finance', 'bid_manager'));
+create policy company_compliance_delete_privileged on public.company_compliance_profile
+  for delete to authenticated
+  using ((select private.current_user_role()) = 'admin');
+
+drop policy if exists products_select_internal on public.products;
+drop policy if exists products_write_product_team on public.products;
+drop policy if exists products_insert_product_team on public.products;
+drop policy if exists products_update_product_team on public.products;
+drop policy if exists products_delete_product_team on public.products;
 
 create policy products_select_internal on public.products
   for select to authenticated using ((select private.is_internal_user()));
-create policy products_write_product_team on public.products
-  for all to authenticated
+create policy products_insert_product_team on public.products
+  for insert to authenticated
+  with check ((select private.current_user_role()) in ('admin', 'product_presales', 'bid_manager', 'leadership'));
+create policy products_update_product_team on public.products
+  for update to authenticated
   using ((select private.current_user_role()) in ('admin', 'product_presales', 'bid_manager', 'leadership'))
   with check ((select private.current_user_role()) in ('admin', 'product_presales', 'bid_manager', 'leadership'));
+create policy products_delete_product_team on public.products
+  for delete to authenticated
+  using ((select private.current_user_role()) in ('admin', 'leadership'));
+
+drop policy if exists certificates_select_internal on public.certificates;
+drop policy if exists certificates_write_privileged on public.certificates;
+drop policy if exists certificates_insert_privileged on public.certificates;
+drop policy if exists certificates_update_privileged on public.certificates;
+drop policy if exists certificates_delete_privileged on public.certificates;
 
 create policy certificates_select_internal on public.certificates
   for select to authenticated using ((select private.is_internal_user()));
-create policy certificates_write_privileged on public.certificates
-  for all to authenticated
+create policy certificates_insert_privileged on public.certificates
+  for insert to authenticated
+  with check ((select private.current_user_role()) in ('admin', 'bid_manager', 'finance', 'leadership'));
+create policy certificates_update_privileged on public.certificates
+  for update to authenticated
   using ((select private.current_user_role()) in ('admin', 'bid_manager', 'finance', 'leadership'))
   with check ((select private.current_user_role()) in ('admin', 'bid_manager', 'finance', 'leadership'));
+create policy certificates_delete_privileged on public.certificates
+  for delete to authenticated
+  using ((select private.current_user_role()) = 'admin');
+
+drop policy if exists eligibility_rules_select_internal on public.eligibility_rules;
+drop policy if exists eligibility_rules_write_privileged on public.eligibility_rules;
+drop policy if exists eligibility_rules_insert_privileged on public.eligibility_rules;
+drop policy if exists eligibility_rules_update_privileged on public.eligibility_rules;
+drop policy if exists eligibility_rules_delete_privileged on public.eligibility_rules;
 
 create policy eligibility_rules_select_internal on public.eligibility_rules
   for select to authenticated using ((select private.is_internal_user()));
-create policy eligibility_rules_write_privileged on public.eligibility_rules
-  for all to authenticated
+create policy eligibility_rules_insert_privileged on public.eligibility_rules
+  for insert to authenticated
+  with check ((select private.current_user_role()) in ('admin', 'bid_manager', 'leadership'));
+create policy eligibility_rules_update_privileged on public.eligibility_rules
+  for update to authenticated
   using ((select private.current_user_role()) in ('admin', 'bid_manager', 'leadership'))
   with check ((select private.current_user_role()) in ('admin', 'bid_manager', 'leadership'));
+create policy eligibility_rules_delete_privileged on public.eligibility_rules
+  for delete to authenticated
+  using ((select private.current_user_role()) = 'admin');
 
+drop policy if exists tender_extractions_internal on public.tender_extractions;
 create policy tender_extractions_internal on public.tender_extractions
   for all to authenticated
   using ((select private.is_internal_user()))
   with check ((select private.is_internal_user()));
 
+drop policy if exists qualification_matrix_internal on public.qualification_matrix_items;
 create policy qualification_matrix_internal on public.qualification_matrix_items
   for all to authenticated
   using ((select private.is_internal_user()))
   with check ((select private.is_internal_user()));
 
+drop policy if exists restrictive_clauses_internal on public.restrictive_clauses_and_representations;
 create policy restrictive_clauses_internal on public.restrictive_clauses_and_representations
   for all to authenticated
   using ((select private.is_internal_user()))
   with check ((select private.is_internal_user()));
 
+drop policy if exists buyer_clarifications_internal on public.buyer_clarifications;
 create policy buyer_clarifications_internal on public.buyer_clarifications
   for all to authenticated
   using ((select private.is_internal_user()))

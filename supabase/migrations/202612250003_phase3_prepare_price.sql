@@ -159,17 +159,20 @@ alter table public.historical_l1_benchmarks enable row level security;
 alter table public.historical_l1_benchmarks force row level security;
 
 -- Bid workspaces & exports: internal YURAPC roles only (SI partners blocked)
+drop policy if exists bid_workspaces_internal on public.bid_workspaces;
 create policy bid_workspaces_internal on public.bid_workspaces
   for all to authenticated
   using ((select private.is_internal_user()))
   with check ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'bid_executive', 'product_presales', 'finance'));
 
+drop policy if exists bid_pack_exports_internal on public.bid_pack_exports;
 create policy bid_pack_exports_internal on public.bid_pack_exports
   for all to authenticated
   using ((select private.is_internal_user()))
   with check ((select private.current_user_role()) in ('admin', 'leadership', 'bid_manager', 'bid_executive'));
 
 -- SI Deal Registrations: internal reads/reviews; SI Partner sees & inserts ONLY own partner_id!
+drop policy if exists si_deals_select_scoped on public.si_deal_registrations;
 create policy si_deals_select_scoped on public.si_deal_registrations
   for select to authenticated
   using (
@@ -180,6 +183,7 @@ create policy si_deals_select_scoped on public.si_deal_registrations
     )
   );
 
+drop policy if exists si_deals_insert_scoped on public.si_deal_registrations;
 create policy si_deals_insert_scoped on public.si_deal_registrations
   for insert to authenticated
   with check (
@@ -191,17 +195,25 @@ create policy si_deals_insert_scoped on public.si_deal_registrations
     or (select private.current_user_role()) in ('admin', 'bid_manager')
   );
 
+drop policy if exists si_deals_update_internal_only on public.si_deal_registrations;
 create policy si_deals_update_internal_only on public.si_deal_registrations
   for update to authenticated
   using ((select private.current_user_role()) in ('admin', 'bid_manager', 'leadership'))
   with check ((select private.current_user_role()) in ('admin', 'bid_manager', 'leadership'));
 
+drop policy if exists si_deals_delete_admin on public.si_deal_registrations;
+create policy si_deals_delete_admin on public.si_deal_registrations
+  for delete to authenticated
+  using ((select private.current_user_role()) = 'admin');
+
 -- Pricing Desks & L1 Benchmarks: STRICTLY Leadership and Finance ONLY
+drop policy if exists pricing_desks_leadership_finance_only on public.pricing_desks;
 create policy pricing_desks_leadership_finance_only on public.pricing_desks
   for all to authenticated
   using ((select private.current_user_role()) in ('leadership', 'finance'))
   with check ((select private.current_user_role()) in ('leadership', 'finance'));
 
+drop policy if exists l1_benchmarks_leadership_finance_only on public.historical_l1_benchmarks;
 create policy l1_benchmarks_leadership_finance_only on public.historical_l1_benchmarks
   for all to authenticated
   using ((select private.current_user_role()) in ('leadership', 'finance'))

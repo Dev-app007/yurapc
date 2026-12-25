@@ -14,6 +14,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from worker.extractor import (
     ExtractedRequirementCitation,
+    run_scanned_pdf_multimodal_extraction,
     run_swappable_ai_extraction,
 )
 from worker.ocr_pipeline import OcrPageResult, detect_language_hint, run_ocr_pipeline
@@ -196,3 +197,35 @@ def test_bilingual_deterministic_fallback_extracts_hindi_and_english_clauses() -
     assert keys["delivery_days"].extracted_payload["delivery_days"] == 30
     assert "ISO 9001" in keys["required_documents"].extracted_payload["certificates_mentioned"]
     assert "buyer_added_terms" in keys
+
+
+def test_scanned_pdf_triggers_gemini_multimodal_failover_with_rule3_citations() -> None:
+    def fake_gemini_pdf_caller(engine_key: str, pdf_bytes: bytes) -> dict:
+        assert engine_key == "gemini_free"
+        assert pdf_bytes.startswith(b"%PDF")
+        return {
+            "extractions": [
+                {
+                    "field_key": "emd_exemption",
+                    "field_label": "EMD & MSE/NSIC Exemption",
+                    "extracted_value_text": "MSE Exempt (बयाना राशि से छूट)",
+                    "extracted_payload": {"mse_exempt": True},
+                    "source_file_name": "scanned-hindi-nit.pdf",
+                    "page_number": 2,
+                    "source_snippet": "सूक्ष्म एवं लघु उद्यम को बयाना राशि (EMD) से पूर्ण छूट दी जाएगी।",
+                    "confidence_score": 0.94,
+                }
+            ]
+        }
+
+    bundle = run_scanned_pdf_multimodal_extraction(
+        source_file_name="scanned-hindi-nit.pdf",
+        pdf_bytes=b"%PDF-1.4 scanned-image-only",
+        provider_chain=[{"engine_key": "gemini_free", "cost_tier": "free", "is_enabled": True}],
+        custom_pdf_invoker=fake_gemini_pdf_caller,
+    )
+    assert bundle.ocr_tool_used == "gemini_multimodal_pdf_ocr"
+    assert bundle.llm_provider_used == "gemini_free"
+    assert bundle.attempts[0].estimated_cost_inr == 0.0
+    assert bundle.extractions[0].page_number == 2
+    assert bundle.extractions[0].confidence_score == 94.0

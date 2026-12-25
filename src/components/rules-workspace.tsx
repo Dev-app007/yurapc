@@ -13,6 +13,7 @@ import {
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DEFAULT_ELIGIBILITY_RULES, type EligibilityRuleRecord } from "@/lib/qualification";
 import {
@@ -220,11 +221,10 @@ export function RulesWorkspace() {
       </div>
 
       {needsPhase2Sql && (
-        <div className="rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
-          Showing default 9 rules in preview mode. Run{" "}
-          <code>supabase/migrations/202612250002_phase2_qualify.sql</code> &amp;{" "}
-          <code>supabase/seed_phase2_catalogue.sql</code> in Supabase SQL Editor to save rule edits permanently.
-        </div>
+        <PhaseSqlBanner
+          phaseLabel="Phase 2"
+          description="Showing default 9 rules in preview mode. Complete Phases 2–4 SQL setup in Admin to save rule edits permanently."
+        />
       )}
 
       {errorBanner && (

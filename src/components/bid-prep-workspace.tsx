@@ -16,6 +16,7 @@ import {
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   scanTechnicalPackForPriceLeaks,
@@ -328,12 +329,10 @@ export function BidPrepWorkspace() {
       </div>
 
       {needsPhase3Sql && (
-        <div className="rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
-          <strong>Phase 3 SQL Not Run Yet:</strong> Run{" "}
-          <code>supabase/migrations/202612250003_phase3_prepare_price.sql</code> in Supabase SQL
-          Editor so workspace saves and ZIP history persist in Postgres. Full checklist &amp; ZIP
-          download work right now!
-        </div>
+        <PhaseSqlBanner
+          phaseLabel="Phase 3"
+          description="Showing safe preview mode. Full checklist & ZIP download work right now; run the consolidated setup SQL to save pack exports permanently."
+        />
       )}
 
       {errorBanner && (

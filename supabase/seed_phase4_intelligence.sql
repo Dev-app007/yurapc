@@ -41,30 +41,58 @@ insert into public.rejection_library (
   approval_status,
   is_sample_data
 )
-values
-  (
-    'GeM',
-    'SAMPLE-RES-2026-01',
-    '[SAMPLE DATA] Rival OEM Gamma',
-    'certification',
-    'BIS CRS registration expired 12 days prior to bid submission.',
-    'rule_certificates_verified',
-    '{"minValidityBufferDays": 45, "note": "Tighten validity buffer from 30d to 45d before bid closing."}'::jsonb,
-    'PENDING_REVIEW',
-    true
-  ),
-  (
-    'GeM',
-    'SAMPLE-RES-2026-03',
-    'YURAPC (Sample Self Record)',
-    'mii',
-    'MII local content CA certificate rejected due to missing UDIN verification.',
-    'rule_mii_local_content',
-    '{"requireCaUdin": true, "note": "Always verify CA certificate carries valid UDIN before MII upload."}'::jsonb,
-    'PENDING_REVIEW',
-    true
-  )
-on conflict do nothing;
+select
+  v.portal_name,
+  v.bid_number,
+  v.bidder_name,
+  v.rule_category,
+  v.rejection_reason,
+  v.proposed_rule_key,
+  v.proposed_rule_patch,
+  v.approval_status,
+  v.is_sample_data
+from (
+  values
+    (
+      'GeM',
+      'SAMPLE-RES-2026-01',
+      '[SAMPLE DATA] Rival OEM Gamma',
+      'certification',
+      'BIS CRS registration expired 12 days prior to bid submission.',
+      'rule_certificates_verified',
+      '{"minValidityBufferDays": 45, "note": "Tighten validity buffer from 30d to 45d before bid closing."}'::jsonb,
+      'PENDING_REVIEW',
+      true
+    ),
+    (
+      'GeM',
+      'SAMPLE-RES-2026-03',
+      'YURAPC (Sample Self Record)',
+      'mii',
+      'MII local content CA certificate rejected due to missing UDIN verification.',
+      'rule_mii_local_content',
+      '{"requireCaUdin": true, "note": "Always verify CA certificate carries valid UDIN before MII upload."}'::jsonb,
+      'PENDING_REVIEW',
+      true
+    )
+) as v(
+  portal_name,
+  bid_number,
+  bidder_name,
+  rule_category,
+  rejection_reason,
+  proposed_rule_key,
+  proposed_rule_patch,
+  approval_status,
+  is_sample_data
+)
+where not exists (
+  select 1
+  from public.rejection_library r
+  where r.portal_name = v.portal_name
+    and r.bid_number = v.bid_number
+    and r.bidder_name = v.bidder_name
+);
 
 insert into public.post_award_contracts (
   contract_ref,

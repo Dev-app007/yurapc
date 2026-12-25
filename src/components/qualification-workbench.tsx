@@ -28,6 +28,7 @@ import {
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatIstDateTime, sanitizeCsvCell } from "@/lib/formatters";
 import type { QualificationEvaluationResult } from "@/lib/qualification";
@@ -591,13 +592,10 @@ export function QualificationWorkbench() {
       </div>
 
       {needsPhase2Sql && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
-          <span>
-            <strong>Phase 2 SQL Not Run Yet:</strong> Run{" "}
-            <code>supabase/migrations/202612250002_phase2_qualify.sql</code> in Supabase SQL Editor
-            so extracted clauses save permanently. Preview extraction still works right now!
-          </span>
-        </div>
+        <PhaseSqlBanner
+          phaseLabel="Phase 2"
+          description="Preview extraction works right now; complete Phases 2–4 SQL setup in Admin so extracted clauses save permanently in Supabase."
+        />
       )}
 
       {errorBanner && (

@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from .extractor import run_swappable_ai_extraction
+from .extractor import run_scanned_pdf_multimodal_extraction, run_swappable_ai_extraction
 from .ocr_pipeline import OcrPageResult, detect_language_hint, get_available_ocr_engines, run_ocr_pipeline
 
 
@@ -102,6 +102,7 @@ async def ocr_endpoint(
 @app.post("/extract")
 def extract_endpoint(payload: ExtractJsonRequest) -> Dict[str, Any]:
     pages: List[OcrPageResult] = []
+    pdf_bytes: Optional[bytes] = None
     ocr_tool_used = "provided_pages"
     ocr_attempts: List[Dict[str, str]] = []
 
@@ -135,9 +136,22 @@ def extract_endpoint(payload: ExtractJsonRequest) -> Dict[str, Any]:
         )
 
     if not pages:
+        if pdf_bytes:
+            try:
+                bundle = run_scanned_pdf_multimodal_extraction(
+                    source_file_name=payload.source_file_name,
+                    pdf_bytes=pdf_bytes,
+                    provider_chain=payload.llm_providers,
+                )
+                return {
+                    **bundle.model_dump(),
+                    "ocr_attempts": ocr_attempts,
+                }
+            except Exception:
+                pass
         raise HTTPException(
             status_code=422,
-            detail="PDF looks scanned and no local scan OCR binary produced readable text.",
+            detail="PDF looks scanned and neither local scan OCR nor Gemini multimodal OCR produced readable text.",
         )
 
     bundle = run_swappable_ai_extraction(
