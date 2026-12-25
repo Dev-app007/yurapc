@@ -134,7 +134,7 @@ const BILINGUAL_RULES: Array<{
     key: "specifications",
     label: "Technical Specifications & Hardware Norms",
     patterns: [
-      /(?:processor|cpu|ram|ssd|display|workstation|desktop|all[- ]in[- ]one|monitor|प्रोसेसर|रैम|डेस्कटॉप)[^\n।.]{0,180}/i,
+      /(?:processor|cpu|ram|ssd|display|workstation|desktop|all[- ]in[- ]one|monitor|प्रोसेसर|रैम|डेस्कटॉप)[^\n।]{0,180}/i,
     ],
     confidence: 84,
   },
@@ -142,7 +142,7 @@ const BILINGUAL_RULES: Array<{
     key: "quantity",
     label: "Required Quantity",
     patterns: [
-      /(?:total\s+quantity|quantity|qty|कुल\s+मात्रा|संख्या)\s*[:\-]?\s*(\d[\d,]*\s*(?:nos?|units?|sets?|नग)?[^\n।.]{0,80})/i,
+      /(?:total\s+quantity|quantity|qty|कुल\s+मात्रा|संख्या)\s*[:\-]?\s*(\d[\d,]*\s*(?:nos?|units?|sets?|नग)?[^\n।]{0,80})/i,
     ],
     confidence: 91,
   },
@@ -150,7 +150,7 @@ const BILINGUAL_RULES: Array<{
     key: "turnover",
     label: "Minimum Annual Turnover",
     patterns: [
-      /(?:annual\s+turnover|minimum\s+average\s+annual\s+turnover|वार्षिक\s+टर्नओवर)[^\n।.]{0,180}/i,
+      /(?:annual\s+turnover|minimum\s+average\s+annual\s+turnover|वार्षिक\s+टर्नओवर)[^\n।]{0,180}/i,
     ],
     confidence: 89,
   },
@@ -158,7 +158,7 @@ const BILINGUAL_RULES: Array<{
     key: "past_performance",
     label: "Past Performance / Experience",
     patterns: [
-      /(?:past\s+performance|experience\s+criteria|पूर्व\s+प्रदर्शन|अनुभव)[^\n।.]{0,180}/i,
+      /(?:past\s+performance|experience\s+criteria|पूर्व\s+प्रदर्शन|अनुभव)[^\n।]{0,180}/i,
     ],
     confidence: 85,
   },
@@ -166,7 +166,7 @@ const BILINGUAL_RULES: Array<{
     key: "emd_exemption",
     label: "EMD & MSE/NSIC Exemption",
     patterns: [
-      /(?:\bemd\b|earnest\s+money|बयाना\s+राशि|धरोहर\s+राशि)[^\n।.]{0,180}/i,
+      /(?:\bemd\b|earnest\s+money|बयाना\s+राशि|धरोहर\s+राशि)[^\n।]{0,180}/i,
     ],
     confidence: 90,
   },
@@ -174,7 +174,7 @@ const BILINGUAL_RULES: Array<{
     key: "epbg",
     label: "ePBG / Performance Security",
     patterns: [
-      /(?:\bepbg\b|performance\s+security|प्रदर्शन\s+प्रतिभूति)[^\n।.]{0,180}/i,
+      /(?:\bepbg\b|performance\s+security|प्रदर्शन\s+प्रतिभूति)[^\n।]{0,180}/i,
     ],
     confidence: 88,
   },
@@ -182,7 +182,7 @@ const BILINGUAL_RULES: Array<{
     key: "mii_local_content",
     label: "Make in India (MII) Class & Local Content",
     patterns: [
-      /(?:\bmake\s+in\s+india\b|\bmii\b|class\s*[-\s]*(?:i|ii|1|2)\b|local\s+content|स्थानीय\s+सामग्री)[^\n।.]{0,180}/i,
+      /(?:\bmake\s+in\s+india\b|\bmii\b|class\s*[-\s]*(?:i|ii|1|2)\b|local\s+content|स्थानीय\s+सामग्री)[^\n।]{0,180}/i,
     ],
     confidence: 92,
   },
@@ -190,7 +190,7 @@ const BILINGUAL_RULES: Array<{
     key: "mse_preference",
     label: "MSE Purchase Preference",
     patterns: [
-      /(?:\bmse\s+(?:purchase\s+)?preference|micro\s+and\s+small|सूक्ष्म\s+एवं\s+लघु\s+उद्यम)[^\n।.]{0,180}/i,
+      /(?:\bmse\s+(?:purchase\s+)?preference|micro\s+and\s+small|सूक्ष्म\s+एवं\s+लघु\s+उद्यम)[^\n।]{0,180}/i,
     ],
     confidence: 88,
   },
@@ -198,7 +198,7 @@ const BILINGUAL_RULES: Array<{
     key: "oem_authorisation",
     label: "OEM Authorisation (MAF)",
     patterns: [
-      /(?:oem\s+authori[sz]ation|\bmaf\b|manufacturer\s+authori[sz]ation|निर्माता\s+प्राधिकरण)[^\n।.]{0,180}/i,
+      /(?:oem\s+authori[sz]ation|\bmaf\b|manufacturer\s+authori[sz]ation|निर्माता\s+प्राधिकरण)[^\n।]{0,180}/i,
     ],
     confidence: 89,
   },
@@ -206,7 +206,7 @@ const BILINGUAL_RULES: Array<{
     key: "required_documents",
     label: "Mandatory Certificates & Documents",
     patterns: [
-      /(?:\b(?:iso\s*9001|iso\s*14001|iso\s*20000-1|iso\s*27001|iso\s*45001|bis|ce|rohs|bee|ul)\b|प्रमाण\s*पत्र|दस्तावेज)[^\n।.]{0,180}/i,
+      /(?:\b(?:iso\s*9001|iso\s*14001|iso\s*20000-1|iso\s*27001|iso\s*45001|bis|ce|rohs|bee|ul)\b|प्रमाण\s*पत्र|दस्तावेज)[^\n।]{0,180}/i,
     ],
     confidence: 86,
   },
@@ -214,7 +214,7 @@ const BILINGUAL_RULES: Array<{
     key: "delivery_days",
     label: "Delivery Period (Days)",
     patterns: [
-      /(?:delivery\s+(?:period|days)|आपूर्ति\s+अवधि)[^\n।.]{0,160}/i,
+      /(?:delivery\s+(?:period|days)|आपूर्ति\s+अवधि)[^\n।]{0,160}/i,
     ],
     confidence: 90,
   },
@@ -222,21 +222,21 @@ const BILINGUAL_RULES: Array<{
     key: "closing_date",
     label: "Bid Closing Date & Time (IST)",
     patterns: [
-      /(?:bid\s+end\s+date|closing\s+date|last\s+date|अंतिम\s+तिथि)[^\n।.]{0,160}/i,
+      /(?:bid\s+end\s+date|closing\s+date|last\s+date|अंतिम\s+तिथि)[^\n।]{0,160}/i,
     ],
     confidence: 91,
   },
   {
     key: "clarification_time",
     label: "Clarification / Pre-Bid Window",
-    patterns: [/(?:clarification|pre[- ]bid|स्पष्टीकरण)[^\n।.]{0,160}/i],
+    patterns: [/(?:clarification|pre[- ]bid|स्पष्टीकरण)[^\n।]{0,160}/i],
     confidence: 82,
   },
   {
     key: "reverse_auction",
     label: "Reverse Auction (RA) Rule",
     patterns: [
-      /(?:reverse\s+auction|\bra\s+enabled|\bra\s+rule|रिवर्स\s+नीलामी)[^\n।.]{0,160}/i,
+      /(?:reverse\s+auction|\bra\s+enabled|\bra\s+rule|रिवर्स\s+नीलामी)[^\n।]{0,160}/i,
     ],
     confidence: 87,
   },
@@ -244,7 +244,7 @@ const BILINGUAL_RULES: Array<{
     key: "buyer_added_terms",
     label: "Buyer-Added Terms & Potential Restrictions",
     patterns: [
-      /(?:\batc\b|buyer\s+added|local\s+office|service\s+cent(?:er|re)|state\s+registration|स्थानीय\s+कार्यालय|पंजीकरण)[^\n।.]{0,200}/i,
+      /(?:\batc\b|buyer\s+added|local\s+office|service\s+cent(?:er|re)|state\s+registration|स्थानीय\s+कार्यालय|पंजीकरण)[^\n।]{0,200}/i,
     ],
     confidence: 83,
   },

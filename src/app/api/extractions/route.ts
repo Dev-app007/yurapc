@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     admin
       .from("tenders")
       .select(
-        "id, portal_name, bid_number, title, buyer_name, state_code, stage, closing_at, is_sample_data"
+        "id, portal_name, bid_number, title, buyer_name, category, state_code, stage, closing_at, is_sample_data"
       )
       .order("closing_at", { ascending: true })
       .limit(50),

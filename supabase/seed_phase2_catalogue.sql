@@ -67,3 +67,26 @@ values
   ('UL', 'UL Safety Certification', 'Listed on yurapc.com — UNVERIFIED until certificate PDF, number & expiry are uploaded.', 'UNVERIFIED'),
   ('BEE', 'BEE Star Rating', 'Listed on yurapc.com — UNVERIFIED until certificate PDF, number & expiry are uploaded.', 'UNVERIFIED')
 on conflict (cert_code) do nothing;
+
+-- Editable Eligibility Rules (Rule #4: missing_data_outcome strictly locked to FIX)
+insert into public.eligibility_rules (
+  rule_key,
+  rule_name,
+  rule_category,
+  description,
+  rule_config,
+  missing_data_outcome,
+  is_active,
+  version_number
+)
+values
+  ('rule_certificates_verified', 'Mandatory Certificates Verified & Unexpired', 'certification', 'Any certificate requested in the bid (ISO 9001/14001/20000-1/27001/45001, BIS, CE, RoHS, UL, BEE) must have a verified PDF copy, number, and expiry date beyond buffer days.', '{"minValidityBufferDays": 30, "missingOrUnverifiedOutcome": "FIX"}'::jsonb, 'FIX', true, 1),
+  ('rule_msme_preference', 'MSME / Udyam Status Verification', 'msme', 'MSE purchase preference or exemption claims require confirmed Micro/Small status with Udyam registration.', '{"eligibleCategories": ["Micro", "Small"], "requireUdyamNumber": true}'::jsonb, 'FIX', true, 1),
+  ('rule_mii_local_content', 'Make in India (MII) Class & Local Content', 'mii', 'Class-I (>=50% local content) or Class-II (>=20%) tenders must match a YURAPC MII-eligible model with verified declaration. YT100 Tablet does NOT claim Make in India.', '{"defaultClassOneMinPercent": 50, "defaultClassTwoMinPercent": 20}'::jsonb, 'FIX', true, 1),
+  ('rule_annual_turnover', 'Minimum Average Annual Turnover (3 FY)', 'turnover', 'Checks bidder average annual turnover over 3 FY against tender threshold. Unverified financial turnover returns FIX.', '{"allowMseRelaxationWhenEligible": true}'::jsonb, 'FIX', true, 1),
+  ('rule_past_performance', 'Past Performance & Govt Supply Experience', 'experience', 'Checks prior Government/PSU supply order copies or CRAC certificates matching tender percentage.', '{"requireCracOrPoUpload": true}'::jsonb, 'FIX', true, 1),
+  ('rule_emd_exemption', 'EMD Payment or MSE Exemption Readiness', 'emd', 'Confirms whether Bid Security / EMD can be exempted via Udyam MSE or needs Finance payment clearance.', '{"requireFinanceSignoffIfNonExempt": true}'::jsonb, 'FIX', true, 1),
+  ('rule_oem_authorisation', 'OEM Authorisation (MAF) Check', 'oem_auth', 'YURAPC is the direct OEM for YD100, YA100, YW100, YM100. Requires tender-specific MAF draft or OEM self-declaration.', '{"selfDeclarationSupportedForOem": true}'::jsonb, 'FIX', true, 1),
+  ('rule_delivery_days', 'Delivery Timeline Feasibility', 'delivery', 'Flags unusually tight delivery windows below threshold days for Factory/Operations sign-off.', '{"minComfortableDeliveryDays": 21}'::jsonb, 'FIX', true, 1),
+  ('rule_restrictive_atc', 'State Registration / Local Office / Restrictive Clauses', 'restrictive', 'Detects local service centre, state-specific registration, or brand-tailored ATC terms requiring Pre-Bid Representation.', '{"autoFlagForRepresentation": true}'::jsonb, 'FIX', true, 1)
+on conflict (rule_key) do nothing;

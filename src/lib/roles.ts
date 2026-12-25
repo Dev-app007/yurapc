@@ -155,7 +155,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "rules-rejections",
     label: "Rules & Rejections",
     href: "/workspace/rules-rejections",
-    phaseBadge: "Phase 2",
+    phaseBadge: "Live",
     section: "catalog_rules",
     roles: ALL_INTERNAL_ROLES,
   },

@@ -123,7 +123,7 @@ def extract_bilingual_deterministic(
             "key": "specifications",
             "label": "Technical Specifications & Hardware Norms",
             "patterns": [
-                r"(?:processor|cpu|ram|ssd|display|workstation|desktop|all[- ]in[- ]one|monitor|प्रोसेसर|रैम|डेस्कटॉप)[^\n।.]{0,180}",
+                r"(?:processor|cpu|ram|ssd|display|workstation|desktop|all[- ]in[- ]one|monitor|प्रोसेसर|रैम|डेस्कटॉप)[^\n।]{0,180}",
             ],
             "confidence": 84.0,
         },
@@ -131,7 +131,7 @@ def extract_bilingual_deterministic(
             "key": "quantity",
             "label": "Required Quantity",
             "patterns": [
-                r"(?:total\s+quantity|quantity|qty|कुल\s+मात्रा|संख्या)\s*[:\-]?\s*(\d[\d,]*\s*(?:nos?|units?|sets?|नग)?[^\n।.]{0,80})",
+                r"(?:total\s+quantity|quantity|qty|कुल\s+मात्रा|संख्या)\s*[:\-]?\s*(\d[\d,]*\s*(?:nos?|units?|sets?|नग)?[^\n।]{0,80})",
             ],
             "confidence": 91.0,
         },
@@ -139,7 +139,7 @@ def extract_bilingual_deterministic(
             "key": "turnover",
             "label": "Minimum Annual Turnover",
             "patterns": [
-                r"(?:annual\s+turnover|minimum\s+average\s+annual\s+turnover|वार्षिक\s+टर्नओवर)[^\n।.]{0,180}",
+                r"(?:annual\s+turnover|minimum\s+average\s+annual\s+turnover|वार्षिक\s+टर्नओवर)[^\n।]{0,180}",
             ],
             "confidence": 89.0,
         },
@@ -147,7 +147,7 @@ def extract_bilingual_deterministic(
             "key": "past_performance",
             "label": "Past Performance / Experience",
             "patterns": [
-                r"(?:past\s+performance|experience\s+criteria|पूर्व\s+प्रदर्शन|अनुभव)[^\n।.]{0,180}",
+                r"(?:past\s+performance|experience\s+criteria|पूर्व\s+प्रदर्शन|अनुभव)[^\n।]{0,180}",
             ],
             "confidence": 85.0,
         },
@@ -155,7 +155,7 @@ def extract_bilingual_deterministic(
             "key": "emd_exemption",
             "label": "EMD & MSE/NSIC Exemption",
             "patterns": [
-                r"(?:\bemd\b|earnest\s+money|बयाना\s+राशि|धरोहर\s+राशि)[^\n।.]{0,180}",
+                r"(?:\bemd\b|earnest\s+money|बयाना\s+राशि|धरोहर\s+राशि)[^\n।]{0,180}",
             ],
             "confidence": 90.0,
         },
@@ -163,7 +163,7 @@ def extract_bilingual_deterministic(
             "key": "epbg",
             "label": "ePBG / Performance Security",
             "patterns": [
-                r"(?:\bepbg\b|performance\s+security|प्रदर्शन\s+प्रतिभूति)[^\n।.]{0,180}",
+                r"(?:\bepbg\b|performance\s+security|प्रदर्शन\s+प्रतिभूति)[^\n।]{0,180}",
             ],
             "confidence": 88.0,
         },
@@ -171,7 +171,7 @@ def extract_bilingual_deterministic(
             "key": "mii_local_content",
             "label": "Make in India (MII) Class & Local Content",
             "patterns": [
-                r"(?:\bmake\s+in\s+india\b|\bmii\b|class\s*[-\s]*(?:i|ii|1|2)\b|local\s+content|स्थानीय\s+सामग्री)[^\n।.]{0,180}",
+                r"(?:\bmake\s+in\s+india\b|\bmii\b|class\s*[-\s]*(?:i|ii|1|2)\b|local\s+content|स्थानीय\s+सामग्री)[^\n।]{0,180}",
             ],
             "confidence": 92.0,
         },
@@ -179,7 +179,7 @@ def extract_bilingual_deterministic(
             "key": "mse_preference",
             "label": "MSE Purchase Preference",
             "patterns": [
-                r"(?:\bmse\s+(?:purchase\s+)?preference|micro\s+and\s+small|सूक्ष्म\s+एवं\s+लघु\s+उद्यम)[^\n।.]{0,180}",
+                r"(?:\bmse\s+(?:purchase\s+)?preference|micro\s+and\s+small|सूक्ष्म\s+एवं\s+लघु\s+उद्यम)[^\n।]{0,180}",
             ],
             "confidence": 88.0,
         },
@@ -187,7 +187,7 @@ def extract_bilingual_deterministic(
             "key": "oem_authorisation",
             "label": "OEM Authorisation (MAF)",
             "patterns": [
-                r"(?:oem\s+authori[sz]ation|\bmaf\b|manufacturer\s+authori[sz]ation|निर्माता\s+प्राधिकरण)[^\n।.]{0,180}",
+                r"(?:oem\s+authori[sz]ation|\bmaf\b|manufacturer\s+authori[sz]ation|निर्माता\s+प्राधिकरण)[^\n।]{0,180}",
             ],
             "confidence": 89.0,
         },
@@ -195,7 +195,7 @@ def extract_bilingual_deterministic(
             "key": "required_documents",
             "label": "Mandatory Certificates & Documents",
             "patterns": [
-                r"(?:\b(?:iso\s*9001|iso\s*14001|iso\s*20000-1|iso\s*27001|iso\s*45001|bis|ce|rohs|bee|ul)\b|प्रमाण\s*पत्र|दस्तावेज)[^\n।.]{0,180}",
+                r"(?:\b(?:iso\s*9001|iso\s*14001|iso\s*20000-1|iso\s*27001|iso\s*45001|bis|ce|rohs|bee|ul)\b|प्रमाण\s*पत्र|दस्तावेज)[^\n।]{0,180}",
             ],
             "confidence": 86.0,
         },
@@ -203,7 +203,7 @@ def extract_bilingual_deterministic(
             "key": "delivery_days",
             "label": "Delivery Period (Days)",
             "patterns": [
-                r"(?:delivery\s+(?:period|days)|आपूर्ति\s+अवधि)[^\n।.]{0,160}",
+                r"(?:delivery\s+(?:period|days)|आपूर्ति\s+अवधि)[^\n।]{0,160}",
             ],
             "confidence": 90.0,
         },
@@ -211,7 +211,7 @@ def extract_bilingual_deterministic(
             "key": "closing_date",
             "label": "Bid Closing Date & Time (IST)",
             "patterns": [
-                r"(?:bid\s+end\s+date|closing\s+date|last\s+date|अंतिम\s+तिथि)[^\n।.]{0,160}",
+                r"(?:bid\s+end\s+date|closing\s+date|last\s+date|अंतिम\s+तिथि)[^\n।]{0,160}",
             ],
             "confidence": 91.0,
         },
@@ -219,7 +219,7 @@ def extract_bilingual_deterministic(
             "key": "clarification_time",
             "label": "Clarification / Pre-Bid Window",
             "patterns": [
-                r"(?:clarification|pre[- ]bid|स्पष्टीकरण)[^\n।.]{0,160}",
+                r"(?:clarification|pre[- ]bid|स्पष्टीकरण)[^\n।]{0,160}",
             ],
             "confidence": 82.0,
         },
@@ -227,7 +227,7 @@ def extract_bilingual_deterministic(
             "key": "reverse_auction",
             "label": "Reverse Auction (RA) Rule",
             "patterns": [
-                r"(?:reverse\s+auction|\bra\s+enabled|\bra\s+rule|रिवर्स\s+नीलामी)[^\n।.]{0,160}",
+                r"(?:reverse\s+auction|\bra\s+enabled|\bra\s+rule|रिवर्स\s+नीलामी)[^\n।]{0,160}",
             ],
             "confidence": 87.0,
         },
@@ -235,7 +235,7 @@ def extract_bilingual_deterministic(
             "key": "buyer_added_terms",
             "label": "Buyer-Added Terms & Potential Restrictions",
             "patterns": [
-                r"(?:atc|buyer\s+added|local\s+office|service\s+cent(?:er|re)|state\s+registration|स्थानीय\s+कार्यालय|पंजीकरण)[^\n।.]{0,200}",
+                r"(?:atc|buyer\s+added|local\s+office|service\s+cent(?:er|re)|state\s+registration|स्थानीय\s+कार्यालय|पंजीकरण)[^\n।]{0,200}",
             ],
             "confidence": 83.0,
         },

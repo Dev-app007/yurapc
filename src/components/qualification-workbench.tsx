@@ -10,7 +10,9 @@ import {
   Download,
   FileSearch,
   FileText,
+  Scale,
   Languages,
+  Layers,
   Lock,
   Play,
   Search,
@@ -18,12 +20,14 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
+  XCircle,
 } from "lucide-react";
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatIstDateTime, sanitizeCsvCell } from "@/lib/formatters";
+import type { QualificationEvaluationResult } from "@/lib/qualification";
 import { ALL_INTERNAL_ROLES } from "@/lib/roles";
 
 interface TenderSummaryRow {
@@ -32,6 +36,7 @@ interface TenderSummaryRow {
   bid_number: string;
   title: string;
   buyer_name: string;
+  category?: string | null;
   state_code: string | null;
   stage: string;
   closing_at: string;
@@ -91,6 +96,8 @@ export function QualificationWorkbench() {
   const [onlyUnverified, setOnlyUnverified] = useState(false);
 
   const [running, setRunning] = useState(false);
+  const [evaluatingMatrix, setEvaluatingMatrix] = useState(false);
+  const [matrixEval, setMatrixEval] = useState<QualificationEvaluationResult | null>(null);
   const [verifyingId, setVerifyingId] = useState<number | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -153,6 +160,41 @@ export function QualificationWorkbench() {
       cancelled = true;
     };
   }, [isInternal, selectedTenderId, applyPayload]);
+
+  const handleEvaluateMatrix = async (overrideExtractions?: ExtractionRow[]) => {
+    const sourceRows = overrideExtractions ?? extractions;
+    const selectedTender = tenders.find((t) => t.id === selectedTenderId);
+    setEvaluatingMatrix(true);
+    try {
+      const res = await fetch("/api/qualification/matrix", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "evaluate",
+          tenderId: selectedTenderId || null,
+          tenderTitle: selectedTender?.title ?? "[SAMPLE DATA] YD100 Desktop Tender Qualification",
+          tenderCategory: selectedTender?.category ?? "Desktop Computers",
+          closingAt: selectedTender?.closing_at ?? null,
+          previewExtractions: sourceRows.map((row) => ({
+            field_key: row.field_key,
+            field_label: row.field_label,
+            extracted_value_text: row.extracted_value_text ?? null,
+            extracted_payload: row.extracted_payload ?? {},
+            source_file_name: row.source_file_name,
+            page_number: row.page_number,
+            source_snippet: row.source_snippet,
+            confidence_score: Number(row.confidence_score),
+          })),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.evaluation) {
+        setMatrixEval(json.evaluation as QualificationEvaluationResult);
+      }
+    } finally {
+      setEvaluatingMatrix(false);
+    }
+  };
 
   const handleRunExtraction = async () => {
     if (!canEdit) {
@@ -217,10 +259,43 @@ export function QualificationWorkbench() {
           json.usedPythonWorker ? " (via Python OCR Worker)" : " (built-in Next.js relay)"
         }.`
       );
+      await handleEvaluateMatrix(json.extractions ?? []);
       loadData(selectedTenderId);
     } finally {
       setRunning(false);
     }
+  };
+
+  const exportMatrixCsv = () => {
+    if (!matrixEval) return;
+    const header = [
+      "Outcome",
+      "Clause",
+      "Reason",
+      "Matched YURAPC Model",
+      "Owner Role",
+      "Due Date (IST)",
+      "Source Doc",
+      "Source Page",
+    ];
+    const rows = matrixEval.matrixRows.map((r) => [
+      sanitizeCsvCell(r.outcome),
+      sanitizeCsvCell(r.clauseTitle),
+      sanitizeCsvCell(r.outcomeReason),
+      sanitizeCsvCell(r.bestModelCode ?? ""),
+      sanitizeCsvCell(r.ownerRoleHint),
+      sanitizeCsvCell(formatIstDateTime(r.dueAt)),
+      sanitizeCsvCell(r.sourceDoc ?? ""),
+      sanitizeCsvCell(r.sourcePage ? String(r.sourcePage) : ""),
+    ]);
+    const csv = [header.join(","), ...rows.map((row) => row.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "bidcommand-qualification-matrix.csv";
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleToggleVerified = async (row: ExtractionRow) => {
@@ -676,6 +751,214 @@ export function QualificationWorkbench() {
                 </div>
               ))}
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Step 2 & Step 3: Best YURAPC Model Fit, Spec Shortfalls & GO / FIX / NO-GO Matrix */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Scale className="h-4 w-4 text-[var(--brand-blue)]" />
+              Step 2: Best YURAPC Model Match &amp; Clause-by-Clause GO / FIX / NO-GO Matrix
+            </CardTitle>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Rule #4 Guarantee: Missing, unverified, or ambiguous data always returns{" "}
+              <strong>FIX</strong> (never GO).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/workspace/rules-rejections">
+              <Button size="sm" variant="secondary">
+                <span>Edit Eligibility Rules</span>
+              </Button>
+            </Link>
+            {matrixEval && (
+              <Button size="sm" variant="secondary" onClick={exportMatrixCsv}>
+                <Download className="h-3.5 w-3.5" />
+                <span>Export Matrix CSV</span>
+              </Button>
+            )}
+            <Button
+              size="sm"
+              disabled={evaluatingMatrix || !canEdit}
+              onClick={() => handleEvaluateMatrix()}
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>{evaluatingMatrix ? "Evaluating..." : "Evaluate GO / FIX / NO-GO Matrix"}</span>
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="flex flex-col gap-5">
+          {!matrixEval ? (
+            <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-6 text-center text-sm text-[var(--text-secondary)]">
+              Click <strong>Evaluate GO / FIX / NO-GO Matrix</strong> (or run Extraction above) to
+              match the best YURAPC product model, inspect specification shortfalls, and compute every
+              clause owner &amp; due date.
+            </div>
+          ) : (
+            <>
+              {/* Summary Bar */}
+              <div className="grid gap-3 md:grid-cols-4">
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                  <div className="text-xs text-[var(--text-secondary)]">Overall Qualification</div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <Badge
+                      variant={
+                        matrixEval.overallVerdict === "GO"
+                          ? "go"
+                          : matrixEval.overallVerdict === "FIX"
+                          ? "fix"
+                          : "nogo"
+                      }
+                    >
+                      {matrixEval.overallVerdict === "GO" ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : matrixEval.overallVerdict === "FIX" ? (
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                      ) : (
+                        <XCircle className="h-3.5 w-3.5" />
+                      )}
+                      <span>{matrixEval.overallVerdict}</span>
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                  <div className="text-xs text-[var(--text-secondary)]">Clause Breakdown</div>
+                  <div className="mt-1 flex flex-wrap gap-2 text-xs font-semibold">
+                    <span className="text-[var(--status-go)]">{matrixEval.goCount} GO</span>
+                    <span>•</span>
+                    <span className="text-[var(--status-fix)]">{matrixEval.fixCount} FIX</span>
+                    <span>•</span>
+                    <span className="text-[var(--status-nogo)]">{matrixEval.noGoCount} NO-GO</span>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 md:col-span-2">
+                  <div className="text-xs text-[var(--text-secondary)]">Best-Matching YURAPC Model</div>
+                  {matrixEval.bestMatch ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <Layers className="h-4 w-4 text-[var(--brand-blue)]" />
+                      <span className="font-mono text-sm font-bold">
+                        {matrixEval.bestMatch.product.model_code}
+                      </span>
+                      <Badge variant="brand">
+                        <span>{matrixEval.bestMatch.score}% Fit</span>
+                      </Badge>
+                      <Badge variant={matrixEval.bestMatch.product.make_in_india_claimed ? "go" : "nogo"}>
+                        <span>
+                          {matrixEval.bestMatch.product.make_in_india_claimed
+                            ? "Make in India Claimed"
+                            : "No MII Claim"}
+                        </span>
+                      </Badge>
+                      <Badge
+                        variant={matrixEval.bestMatch.product.spec_status === "VERIFIED" ? "go" : "fix"}
+                      >
+                        <span>Specs: {matrixEval.bestMatch.product.spec_status}</span>
+                      </Badge>
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-sm">No matching active YURAPC model found.</div>
+                  )}
+                </div>
+              </div>
+
+              {/* Spec Shortfalls */}
+              {matrixEval.bestMatch && matrixEval.bestMatch.shortfalls.length > 0 && (
+                <div className="rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)]/40 p-4">
+                  <div className="mb-2 text-sm font-semibold">
+                    Specification &amp; Compliance Shortfalls for{" "}
+                    <span className="font-mono">{matrixEval.bestMatch.product.model_code}</span> (
+                    {matrixEval.bestMatch.shortfalls.length})
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {matrixEval.bestMatch.shortfalls.map((sf, i) => (
+                      <div
+                        key={i}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">{sf.attribute}</span>
+                          <Badge variant={sf.status === "NO_GO" ? "nogo" : "fix"}>
+                            <span>{sf.status}</span>
+                          </Badge>
+                        </div>
+                        <div className="mt-1 text-[var(--text-secondary)]">
+                          Bid: <strong>{sf.bidRequirement}</strong> | Model:{" "}
+                          <strong>{sf.productValue}</strong>
+                        </div>
+                        <p className="mt-1 text-[var(--text-secondary)]">{sf.detail}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Matrix Clause Table */}
+              <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-xs uppercase text-[var(--text-secondary)]">
+                    <tr>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="px-3 py-2.5">Requirement / Rule</th>
+                      <th className="px-3 py-2.5">Evaluation &amp; Source Citation</th>
+                      <th className="px-3 py-2.5">Owner &amp; Due (IST)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {matrixEval.matrixRows.map((row) => (
+                      <tr key={row.ruleKey} className="align-top hover:bg-[var(--bg-muted)]/30">
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <Badge
+                            variant={
+                              row.outcome === "GO"
+                                ? "go"
+                                : row.outcome === "FIX"
+                                ? "fix"
+                                : "nogo"
+                            }
+                          >
+                            {row.outcome === "GO" ? (
+                              <CheckCircle2 className="h-3 w-3" />
+                            ) : row.outcome === "FIX" ? (
+                              <AlertTriangle className="h-3 w-3" />
+                            ) : (
+                              <XCircle className="h-3 w-3" />
+                            )}
+                            <span>{row.outcome}</span>
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-3 text-xs">
+                          <div className="font-semibold text-[var(--text-primary)]">
+                            {row.clauseTitle}
+                          </div>
+                          <div className="mt-1 text-[var(--text-secondary)]">{row.clauseText}</div>
+                        </td>
+                        <td className="px-3 py-3 text-xs">
+                          <div className="font-medium">{row.outcomeReason}</div>
+                          {row.sourceDoc && (
+                            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                              Citation: <strong>{row.sourceDoc}</strong> (Page {row.sourcePage})
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-xs whitespace-nowrap">
+                          <div className="font-semibold">{row.ownerRoleHint}</div>
+                          <div className="mt-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                            {formatIstDateTime(row.dueAt)}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
