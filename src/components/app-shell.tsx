@@ -132,6 +132,9 @@ export function AppShell({
   const [searchQuery, setSearchQuery] = useState("");
   const [liveUser, setLiveUser] = useState<LiveUserInfo | null>(null);
   const [alertCount, setAlertCount] = useState<number>(0);
+  const [liveSearchTenders, setLiveSearchTenders] = useState<
+    Array<{ label: string; href: string; tag: string }>
+  >([]);
 
   const previewRole = useSyncExternalStore<UserRole>(
     subscribeStorage,
@@ -232,6 +235,23 @@ export function AppShell({
     liveUser && !liveUser.devDirectAccess ? liveUser.role : previewRole;
   const navItems = useMemo(() => getNavigationItemsForRole(role), [role]);
 
+  useEffect(() => {
+    if (!commandOpen || role === "si_partner" || liveSearchTenders.length > 0) return;
+    fetch("/api/tenders")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!Array.isArray(data?.tenders)) return;
+        setLiveSearchTenders(
+          data.tenders.slice(0, 25).map((t: Record<string, unknown>) => ({
+            label: `${String(t.bid_number ?? "")} — ${String(t.title ?? "")}`,
+            href: "/workspace/tenders",
+            tag: `${String(t.portal_name ?? "")} • ${String(t.stage ?? "New")}`,
+          }))
+        );
+      })
+      .catch(() => {});
+  }, [commandOpen, role, liveSearchTenders.length]);
+
   const filteredSearchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const navMatches = navItems.map((item) => ({
@@ -241,14 +261,14 @@ export function AppShell({
     }));
     const combined = [
       ...navMatches,
-      ...(role === "si_partner" ? [] : QUICK_SEARCH_CATALOGUE),
+      ...(role === "si_partner" ? [] : [...liveSearchTenders, ...QUICK_SEARCH_CATALOGUE]),
     ];
     if (!q) return combined.slice(0, 8);
     return combined.filter(
       (entry) =>
         entry.label.toLowerCase().includes(q) || entry.tag.toLowerCase().includes(q)
     );
-  }, [navItems, role, searchQuery]);
+  }, [navItems, role, searchQuery, liveSearchTenders]);
 
   const groupedSections: Array<{ key: NavItem["section"]; title: string }> = [
     { key: "workspace", title: "Bid Operations" },

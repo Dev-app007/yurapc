@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   Lock,
   Save,
   Scale,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
+import { downloadCsvFile } from "@/lib/csv-download";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -214,10 +216,34 @@ export function RulesWorkspace() {
             Plain-English rules deciding every tender&apos;s GO / FIX / NO-GO Matrix.
           </p>
         </div>
-        <Badge variant="gold">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          <span>Rule #4 Locked: Missing Data = FIX</span>
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="gold">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Rule #4 Locked: Missing Data = FIX</span>
+          </Badge>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              downloadCsvFile(
+                "bidcommand-eligibility-rules.csv",
+                ["Rule Key", "Name", "Category", "Missing Outcome", "Version", "Active", "Description"],
+                rules.map((r) => [
+                  r.rule_key,
+                  r.rule_name,
+                  r.rule_category,
+                  r.missing_data_outcome,
+                  r.version_number,
+                  r.is_active ? "Yes" : "No",
+                  r.description,
+                ])
+              )
+            }
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export Rules CSV</span>
+          </Button>
+        </div>
       </div>
 
       {needsPhase2Sql && (

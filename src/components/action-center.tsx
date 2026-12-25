@@ -23,6 +23,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 
 interface LiveClosingTender {
   id: number;
@@ -46,6 +47,14 @@ interface LiveAlertRow {
   acknowledged_at: string | null;
 }
 
+interface LiveBlockedItem {
+  id: string;
+  title: string;
+  statusLabel: string;
+  detail: string;
+  href: string;
+}
+
 interface FailedSourceRow {
   id: number;
   display_name: string;
@@ -66,6 +75,8 @@ export function ActionCenterDashboard() {
   const [closingTenders, setClosingTenders] = useState<LiveClosingTender[]>([]);
   const [alerts, setAlerts] = useState<LiveAlertRow[]>([]);
   const [failedSources, setFailedSources] = useState<FailedSourceRow[]>([]);
+  const [blockedItems, setBlockedItems] = useState<LiveBlockedItem[]>([]);
+  const [dbPendingPhases, setDbPendingPhases] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const minuteBucket = useSyncExternalStore<number>(
@@ -87,6 +98,16 @@ export function ActionCenterDashboard() {
         setClosingTenders(data.closingSoon ?? []);
         setAlerts(data.alerts ?? []);
         setFailedSources(data.failedSources ?? []);
+        setBlockedItems(data.blockedItems ?? []);
+      })
+      .catch(() => {});
+
+    fetch("/api/setup-status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (typeof data?.allPhasesReady === "boolean") {
+          setDbPendingPhases(!data.allPhasesReady);
+        }
       })
       .catch(() => {});
   }, [liveUser, role]);
@@ -166,7 +187,7 @@ export function ActionCenterDashboard() {
             <h1 className="text-xl font-bold tracking-tight">Home — Action Center</h1>
             <Badge variant="go">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Phase 1 Complete</span>
+              <span>BidCommand Live • Phases 1–4</span>
             </Badge>
           </div>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
@@ -199,6 +220,15 @@ export function ActionCenterDashboard() {
           </div>
         </div>
       </div>
+
+      {dbPendingPhases && (
+        <PhaseSqlBanner
+          phaseLabel="Phases 2–4"
+          description="Phase 1 intake & AI keys are live. Complete the 1-click Phases 2–4 SQL setup in Admin to persist certificates, qualification matrices, bid packs, and rival history."
+          onRefresh={loadDashboard}
+          refreshLabel="Re-check DB"
+        />
+      )}
 
       {/* Three Core Action Center Columns */}
       <div className="grid gap-5 lg:grid-cols-3">
@@ -305,19 +335,35 @@ export function ActionCenterDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {INITIAL_ACTION_CENTER_SAMPLES.blocked.map((item) => (
-              <div
-                key={item.id}
-                className="rounded-lg border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/50 p-3.5"
-              >
-                <Badge variant="fix">
-                  <AlertTriangle className="h-3 w-3" />
-                  <span>{item.statusLabel}</span>
-                </Badge>
-                <p className="mt-2 text-sm font-semibold">{item.title}</p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">{item.portalAndRef}</p>
-              </div>
-            ))}
+            {blockedItems.length > 0
+              ? blockedItems.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className="block rounded-lg border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/50 p-3.5 transition-colors hover:border-[var(--brand-blue)]"
+                  >
+                    <Badge variant="fix">
+                      <AlertTriangle className="h-3 w-3" />
+                      <span>{item.statusLabel}</span>
+                    </Badge>
+                    <p className="mt-2 text-sm font-semibold">{item.title}</p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{item.detail}</p>
+                  </Link>
+                ))
+              : INITIAL_ACTION_CENTER_SAMPLES.blocked.map((item) => (
+                  <Link
+                    key={item.id}
+                    href="/workspace/catalogue-vault"
+                    className="block rounded-lg border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/50 p-3.5 transition-colors hover:border-[var(--brand-blue)]"
+                  >
+                    <Badge variant="fix">
+                      <AlertTriangle className="h-3 w-3" />
+                      <span>{item.statusLabel}</span>
+                    </Badge>
+                    <p className="mt-2 text-sm font-semibold">{item.title}</p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{item.portalAndRef}</p>
+                  </Link>
+                ))}
           </CardContent>
         </Card>
 

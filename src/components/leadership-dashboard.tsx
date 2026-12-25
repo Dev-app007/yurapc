@@ -17,6 +17,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { formatInrExact, formatInrLakhCrore, sanitizeCsvCell } from "@/lib/formatters";
 import {
   canAccessLeadershipDashboard,
@@ -119,10 +120,10 @@ export function LeadershipDashboard() {
       </div>
 
       {usingFallbackDefaults && (
-        <div className="rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
-          Some Phase 2/4 SQL scripts are not yet applied in Supabase — showing clean sample baseline
-          metrics alongside any live tenders.
-        </div>
+        <PhaseSqlBanner
+          phaseLabel="Phases 2–4"
+          description="Some Phases 2–4 tables are not yet active in Supabase — showing clean sample baseline metrics alongside live tenders."
+        />
       )}
 
       {/* Primary Executive KPI Cards */}

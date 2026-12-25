@@ -6,6 +6,7 @@ import {
   Building2,
   CheckCircle2,
   Cpu,
+  Download,
   FileCheck2,
   Lock,
   ShieldAlert,
@@ -13,6 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import { formatInrLakhCrore, formatIstDateOnly } from "@/lib/formatters";
+import { downloadCsvFile } from "@/lib/csv-download";
 import {
   evaluateCertificateStatus,
   evaluateMsmeEligibility,
@@ -313,6 +315,43 @@ export function CatalogueVaultWorkspace() {
           >
             <Cpu className="h-4 w-4" />
             <span>Product Catalogue ({products.length})</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              activeTab === "vault"
+                ? downloadCsvFile(
+                    "yurapc-certificate-vault.csv",
+                    ["Code", "Certificate", "Status", "Cert Number", "Issuer", "Expiry (IST)", "File"],
+                    certEvaluations.map(({ cert, eval: ev }) => [
+                      cert.cert_code,
+                      cert.cert_name,
+                      ev.effectiveStatus,
+                      cert.certificate_number ?? "",
+                      cert.issuing_body ?? "",
+                      cert.expires_at ? formatIstDateOnly(cert.expires_at) : "",
+                      cert.document_file_name ?? "",
+                    ])
+                  )
+                : downloadCsvFile(
+                    "yurapc-product-catalogue.csv",
+                    ["Model", "Family", "Category", "Form Factor", "CPU", "Make in India", "Local Content %", "Spec Status"],
+                    products.map((p) => [
+                      p.model_code,
+                      p.family_name,
+                      p.category,
+                      p.form_factor ?? "",
+                      p.cpu_platform ?? "",
+                      p.make_in_india_claimed ? "Yes" : "No",
+                      p.local_content_percent ?? "",
+                      p.spec_status,
+                    ])
+                  )
+            }
+          >
+            <Download className="h-4 w-4" />
+            <span>Export CSV</span>
           </Button>
         </div>
       </div>

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock,
+  Download,
   FileText,
   Handshake,
   Lock,
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatIstDateTime } from "@/lib/formatters";
+import { downloadCsvFile } from "@/lib/csv-download";
 import type {
   SiDealRegistrationRecord,
   SiPartnerRecord,
@@ -217,6 +219,30 @@ export function PartnerPortalWorkspace() {
                 : "Rule #5: Zero Price Coordination"}
             </span>
           </Badge>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              downloadCsvFile(
+                "bidcommand-si-deals.csv",
+                ["Portal", "Bid Number", "Title", "Buyer", "State", "Model", "Qty", "Status", "Closing (IST)"],
+                deals.map((d) => [
+                  d.portal_name,
+                  d.bid_number,
+                  d.tender_title,
+                  d.buyer_name,
+                  d.state_code ?? "",
+                  d.model_code,
+                  d.quantity,
+                  d.deal_status,
+                  formatIstDateTime(d.closing_at),
+                ])
+              )
+            }
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export CSV</span>
+          </Button>
         </div>
       </div>
 
