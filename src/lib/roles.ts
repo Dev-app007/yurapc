@@ -179,7 +179,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "leadership",
     label: "Leadership Dashboard",
     href: "/workspace/leadership",
-    phaseBadge: "Phase 4",
+    phaseBadge: "Live",
     section: "intelligence",
     roles: ["admin", "leadership"],
   },
