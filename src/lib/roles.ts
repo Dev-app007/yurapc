@@ -122,7 +122,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "bid-workspace",
     label: "Bid Workspace & ZIP",
     href: "/workspace/bid-prep",
-    phaseBadge: "Phase 3",
+    phaseBadge: "Live",
     section: "workspace",
     roles: ALL_INTERNAL_ROLES,
   },
