@@ -1,0 +1,1 @@
+"""BidCommand Python Worker Package."""

@@ -1,0 +1,684 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  Cpu,
+  Download,
+  FileSearch,
+  FileText,
+  Languages,
+  Lock,
+  Play,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+import { useBidCommandShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatIstDateTime, sanitizeCsvCell } from "@/lib/formatters";
+import { ALL_INTERNAL_ROLES } from "@/lib/roles";
+
+interface TenderSummaryRow {
+  id: number;
+  portal_name: string;
+  bid_number: string;
+  title: string;
+  buyer_name: string;
+  state_code: string | null;
+  stage: string;
+  closing_at: string;
+  is_sample_data: boolean;
+}
+
+interface ExtractionRow {
+  id: number;
+  tender_id: number;
+  source_file_name: string;
+  field_key: string;
+  field_label: string;
+  extracted_value_text: string | null;
+  extracted_payload: Record<string, unknown>;
+  page_number: number;
+  source_snippet: string;
+  confidence_score: number;
+  ocr_tool_used: string;
+  llm_provider_used: string;
+  human_verified: boolean;
+  created_at?: string;
+}
+
+interface AttemptTraceItem {
+  engine_key: string;
+  engine_category: string;
+  cost_tier: string;
+  outcome: string;
+  failover_to_engine: string | null;
+  latency_ms: number;
+  estimated_cost_inr: number;
+  detail: string;
+  created_at?: string;
+}
+
+export function QualificationWorkbench() {
+  const { role } = useBidCommandShell();
+  const isInternal = ALL_INTERNAL_ROLES.includes(role);
+  const canEdit = role !== "finance" && isInternal;
+
+  const [tenders, setTenders] = useState<TenderSummaryRow[]>([]);
+  const [selectedTenderId, setSelectedTenderId] = useState<number | "">("");
+  const [extractions, setExtractions] = useState<ExtractionRow[]>([]);
+  const [aiLogs, setAiLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [latestAttempts, setLatestAttempts] = useState<AttemptTraceItem[]>([]);
+  const [pythonWorker, setPythonWorker] = useState<{ status: "online" | "offline"; url: string }>({
+    status: "offline",
+    url: "http://127.0.0.1:8001",
+  });
+  const [needsPhase2Sql, setNeedsPhase2Sql] = useState(false);
+
+  const [inputMode, setInputMode] = useState<"sample" | "pdf" | "text">("sample");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [pastedDocName, setPastedDocName] = useState("manual-bid-extract.pdf");
+  const [pastedText, setPastedText] = useState("");
+  const [searchFilter, setSearchFilter] = useState("");
+  const [onlyUnverified, setOnlyUnverified] = useState(false);
+
+  const [running, setRunning] = useState(false);
+  const [verifyingId, setVerifyingId] = useState<number | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const applyPayload = useCallback(
+    (data: Record<string, unknown>, tenderFilter?: number | "") => {
+      setNeedsPhase2Sql(Boolean(data.needsPhase2Sql));
+      const tenderList = Array.isArray(data.tenders)
+        ? (data.tenders as TenderSummaryRow[])
+        : [];
+      setTenders(tenderList);
+      if (!tenderFilter && tenderList.length > 0) {
+        setSelectedTenderId((prev) => (prev === "" ? tenderList[0].id : prev));
+      }
+      const nextExtractions = Array.isArray(data.extractions)
+        ? (data.extractions as ExtractionRow[])
+        : [];
+      setExtractions((prev) =>
+        nextExtractions.length > 0 || prev.length === 0 ? nextExtractions : prev
+      );
+      setAiLogs(
+        Array.isArray(data.aiLogs) ? (data.aiLogs as Array<Record<string, unknown>>) : []
+      );
+      if (data.pythonWorker && typeof data.pythonWorker === "object") {
+        setPythonWorker(data.pythonWorker as { status: "online" | "offline"; url: string });
+      }
+    },
+    []
+  );
+
+  const loadData = useCallback(
+    async (tenderFilter?: number | "") => {
+      const query = tenderFilter ? `?tenderId=${tenderFilter}` : "";
+      const res = await fetch(`/api/extractions${query}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        setErrorBanner(data?.error ?? "Unable to load qualification workspace.");
+        return;
+      }
+      applyPayload(data, tenderFilter);
+    },
+    [applyPayload]
+  );
+
+  useEffect(() => {
+    if (!isInternal) return;
+    let cancelled = false;
+    const query = selectedTenderId ? `?tenderId=${selectedTenderId}` : "";
+    fetch(`/api/extractions${query}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          applyPayload(data, selectedTenderId);
+        }
+      })
+      .catch(() => {
+        // Ignore abort/offline fetch
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isInternal, selectedTenderId, applyPayload]);
+
+  const handleRunExtraction = async () => {
+    if (!canEdit) {
+      setErrorBanner(`Role "${role}" is view-only here.`);
+      return;
+    }
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setRunning(true);
+
+    try {
+      let res: Response;
+      if (inputMode === "pdf") {
+        if (!selectedFile) {
+          setErrorBanner("Choose a PDF file first.");
+          setRunning(false);
+          return;
+        }
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        if (selectedTenderId) formData.append("tenderId", String(selectedTenderId));
+        res = await fetch("/api/extractions/run", { method: "POST", body: formData });
+      } else if (inputMode === "text") {
+        if (pastedText.trim().length < 20) {
+          setErrorBanner("Paste at least 20 characters of Hindi or English tender text.");
+          setRunning(false);
+          return;
+        }
+        res = await fetch("/api/extractions/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tenderId: selectedTenderId || null,
+            sourceFileName: pastedDocName.trim() || "pasted-tender.pdf",
+            rawText: pastedText,
+            mode: "raw_text",
+          }),
+        });
+      } else {
+        res = await fetch("/api/extractions/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tenderId: selectedTenderId || null,
+            mode: "sample_bilingual",
+          }),
+        });
+      }
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorBanner(json.error ?? "Extraction failed.");
+        setRunning(false);
+        return;
+      }
+
+      setExtractions(json.extractions ?? []);
+      setLatestAttempts(json.attempts ?? []);
+      setNeedsPhase2Sql(Boolean(json.needsPhase2Sql));
+      setStatusMessage(
+        `Extracted ${json.extractions?.length ?? 0} cited clauses using OCR="${json.ocrToolUsed}" and AI="${json.llmProviderUsed}"${
+          json.usedPythonWorker ? " (via Python OCR Worker)" : " (built-in Next.js relay)"
+        }.`
+      );
+      loadData(selectedTenderId);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleToggleVerified = async (row: ExtractionRow) => {
+    if (!canEdit) return;
+    if (row.id < 0) {
+      setExtractions((prev) =>
+        prev.map((item) =>
+          item.id === row.id ? { ...item, human_verified: !item.human_verified } : item
+        )
+      );
+      return;
+    }
+
+    setVerifyingId(row.id);
+    const res = await fetch(`/api/extractions/${row.id}/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ humanVerified: !row.human_verified }),
+    });
+    const json = await res.json().catch(() => ({}));
+    setVerifyingId(null);
+    if (!res.ok) {
+      setErrorBanner(json.error ?? "Could not update verification status.");
+      return;
+    }
+    setExtractions((prev) => prev.map((item) => (item.id === row.id ? json.extraction : item)));
+  };
+
+  const filteredExtractions = useMemo(() => {
+    const q = searchFilter.trim().toLowerCase();
+    return extractions.filter((row) => {
+      if (onlyUnverified && row.human_verified) return false;
+      if (!q) return true;
+      return (
+        row.field_label.toLowerCase().includes(q) ||
+        row.field_key.toLowerCase().includes(q) ||
+        (row.extracted_value_text ?? "").toLowerCase().includes(q) ||
+        row.source_snippet.toLowerCase().includes(q)
+      );
+    });
+  }, [extractions, searchFilter, onlyUnverified]);
+
+  const exportCsv = () => {
+    const header = [
+      "Field",
+      "Extracted Value",
+      "Source Document",
+      "Page #",
+      "Exact Source Quote",
+      "Confidence %",
+      "OCR Tool",
+      "AI Engine",
+      "Human Verified",
+    ];
+    const rows = filteredExtractions.map((row) => [
+      sanitizeCsvCell(row.field_label),
+      sanitizeCsvCell(row.extracted_value_text ?? ""),
+      sanitizeCsvCell(row.source_file_name),
+      sanitizeCsvCell(String(row.page_number)),
+      sanitizeCsvCell(row.source_snippet),
+      sanitizeCsvCell(String(row.confidence_score)),
+      sanitizeCsvCell(row.ocr_tool_used),
+      sanitizeCsvCell(row.llm_provider_used),
+      sanitizeCsvCell(row.human_verified ? "YES" : "NO"),
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "bidcommand-cited-requirements.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (!isInternal) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-3 py-8">
+          <Badge variant="nogo">
+            <Lock className="h-3.5 w-3.5" />
+            <span>Internal Only (Rule #5)</span>
+          </Badge>
+          <h1 className="text-lg font-semibold">Tender Qualification Restricted</h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            SI Partners can access only the Partner Portal. Internal compliance and qualification
+            extractions stay isolated inside YURAPC.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Header & Runtime Status */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">
+            Qualify: Hindi/English PDF Reader &amp; Cited AI Extractor (Step 2.2)
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Reads bid PDFs and ATC clauses in English or Hindi. Every extracted item strictly
+            displays its <strong>source file, page number, verbatim quote, and confidence score</strong>.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={pythonWorker.status === "online" ? "go" : "fix"}>
+            <Cpu className="h-3.5 w-3.5" />
+            <span>
+              {pythonWorker.status === "online"
+                ? "Python OCR Worker Online"
+                : "Built-In Relay Active (Optional Python Worker Offline)"}
+            </span>
+          </Badge>
+          <Badge variant="gold">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Rule #3 Strict Citations</span>
+          </Badge>
+        </div>
+      </div>
+
+      {needsPhase2Sql && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">
+          <span>
+            <strong>Phase 2 SQL Not Run Yet:</strong> Run{" "}
+            <code>supabase/migrations/202612250002_phase2_qualify.sql</code> in Supabase SQL Editor
+            so extracted clauses save permanently. Preview extraction still works right now!
+          </span>
+        </div>
+      )}
+
+      {errorBanner && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-[var(--status-nogo)]/40 bg-[var(--status-nogo-bg)] px-4 py-3 text-sm font-medium text-[var(--status-nogo)]"
+        >
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <span>{errorBanner}</span>
+        </div>
+      )}
+
+      {statusMessage && (
+        <div className="flex items-center gap-2 rounded-xl border border-[var(--status-go)]/40 bg-[var(--status-go-bg)] px-4 py-3 text-sm font-medium text-[var(--status-go)]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{statusMessage}</span>
+        </div>
+      )}
+
+      {/* Extraction Runner Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <FileSearch className="h-4 w-4 text-[var(--brand-blue)]" />
+            Step 1: Read Bid Document &amp; Extract Requirements
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                Link Extraction to Tender
+              </label>
+              <select
+                value={selectedTenderId}
+                onChange={(e) =>
+                  setSelectedTenderId(e.target.value ? Number(e.target.value) : "")
+                }
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+              >
+                <option value="">-- Preview Without Linking to Tender --</option>
+                {tenders.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.is_sample_data ? "[SAMPLE DATA] " : ""}
+                    {t.portal_name} • {t.bid_number} — {t.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                Choose Document Input Method
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant={inputMode === "sample" ? "primary" : "secondary"}
+                  onClick={() => setInputMode("sample")}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>[SAMPLE] Bilingual Bid</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant={inputMode === "pdf" ? "primary" : "secondary"}
+                  onClick={() => setInputMode("pdf")}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Upload PDF</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant={inputMode === "text" ? "primary" : "secondary"}
+                  onClick={() => setInputMode("text")}
+                >
+                  <Languages className="h-3.5 w-3.5" />
+                  <span>Paste Hindi/English Text</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {inputMode === "sample" && (
+            <div className="rounded-lg border border-[var(--brand-gold)]/40 bg-[var(--brand-gold-bg)] p-3 text-xs text-[var(--text-secondary)]">
+              <strong className="text-[var(--text-primary)]">[SAMPLE DATA] 3-Page Bilingual GeM Bid Test:</strong>{" "}
+              Contains English &amp; Hindi Devanagari clauses for YD100 Quantity (120 Nos), Turnover
+              (₹1.50 Cr), EMD Exemption, 5% ePBG, Make in India Class-I (50%), MAF, Certificates,
+              45-Day Delivery, Reverse Auction, and a possibly restrictive local-office ATC clause.
+            </div>
+          )}
+
+          {inputMode === "pdf" && (
+            <div className="flex flex-col gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                className="text-sm"
+              />
+              <p className="text-xs text-[var(--text-secondary)]">
+                Digital PDFs extract automatically. For scanned/image-only Hindi or English PDFs,
+                start the local Python worker (<code>uvicorn worker.app:app --port 8001</code>) with
+                Docling/PaddleOCR/Tesseract.
+              </p>
+            </div>
+          )}
+
+          {inputMode === "text" && (
+            <div className="flex flex-col gap-2">
+              <input
+                type="text"
+                value={pastedDocName}
+                onChange={(e) => setPastedDocName(e.target.value)}
+                placeholder="Document File Name (e.g. GeM-ATC-Notice.pdf)"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm"
+              />
+              <textarea
+                rows={4}
+                value={pastedText}
+                onChange={(e) => setPastedText(e.target.value)}
+                placeholder="Paste Hindi or English clauses here... (Optionally separate pages with --- PAGE 2 ---)"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+              />
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[var(--text-secondary)]">
+              Uses Admin-configured Free AI Relay (Gemini Free → Groq Free → OpenRouter :free → $0
+              Bilingual Parser) unless you switch to Paid Best-Result in{" "}
+              <Link href="/admin" className="font-semibold text-[var(--brand-blue)] underline">
+                Admin Console
+              </Link>
+              .
+            </p>
+            <Button disabled={running || !canEdit} onClick={handleRunExtraction}>
+              <Play className="h-3.5 w-3.5" />
+              <span>{running ? "Extracting & Citing..." : "Run Extraction Now"}</span>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* AI Relay Execution Trace */}
+      {(latestAttempts.length > 0 || aiLogs.length > 0) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Bot className="h-4 w-4 text-[var(--brand-blue)]" />
+              AI Relay Execution &amp; Failover Trace (Cost Kept Transparent)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {(latestAttempts.length > 0 ? latestAttempts : aiLogs.slice(0, 6)).map(
+              (attempt, index) => {
+                const outcome = String(attempt.outcome ?? "succeeded");
+                const costInr = Number(attempt.estimated_cost_inr ?? 0);
+                return (
+                  <div
+                    key={index}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-semibold">
+                        {String(attempt.engine_key)}
+                      </span>
+                      <Badge variant={outcome === "succeeded" ? "go" : "fix"}>
+                        {outcome === "succeeded" ? (
+                          <CheckCircle2 className="h-3 w-3" />
+                        ) : (
+                          <AlertTriangle className="h-3 w-3" />
+                        )}
+                        <span>{outcome}</span>
+                      </Badge>
+                      {attempt.failover_to_engine ? (
+                        <span className="text-[var(--text-secondary)]">
+                          → failed over to <strong>{String(attempt.failover_to_engine)}</strong>
+                        </span>
+                      ) : null}
+                      {attempt.detail ? (
+                        <span className="text-[var(--text-secondary)]">
+                          — {String(attempt.detail)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-3 font-mono text-[var(--text-secondary)]">
+                      <span>{String(attempt.latency_ms ?? 0)} ms</span>
+                      <span>₹{costInr.toFixed(2)}</span>
+                      {attempt.created_at ? (
+                        <span>{formatIstDateTime(String(attempt.created_at))}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              }
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Cited Requirements Table */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-[var(--brand-blue)]" />
+            Cited Bid Requirements ({filteredExtractions.length})
+          </CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+              <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <input
+                type="text"
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                placeholder="Filter clause or quote..."
+                className="bg-transparent text-xs focus:outline-none"
+              />
+            </div>
+            <label className="flex items-center gap-1.5 text-xs">
+              <input
+                type="checkbox"
+                checked={onlyUnverified}
+                onChange={(e) => setOnlyUnverified(e.target.checked)}
+              />
+              <span>Needs Human Check</span>
+            </label>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={filteredExtractions.length === 0}
+              onClick={exportCsv}
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          {filteredExtractions.length === 0 ? (
+            <div className="px-4 py-8 text-center text-sm text-[var(--text-secondary)]">
+              No extracted requirements loaded yet. Click <strong>Run Extraction Now</strong> above
+              using the <code>[SAMPLE] Bilingual Bid</code> or upload your own tender PDF.
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {filteredExtractions.map((row) => (
+                <div
+                  key={row.id}
+                  className="flex flex-col gap-2 p-4 hover:bg-[var(--bg-muted)]/30"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold">{row.field_label}</span>
+                      <Badge variant="brand">
+                        <span>Page {row.page_number}</span>
+                      </Badge>
+                      <Badge
+                        variant={
+                          row.confidence_score >= 85
+                            ? "go"
+                            : row.confidence_score >= 60
+                            ? "fix"
+                            : "nogo"
+                        }
+                      >
+                        <span>{Math.round(row.confidence_score)}% Confidence</span>
+                      </Badge>
+                      <Badge variant={row.human_verified ? "go" : "neutral"}>
+                        {row.human_verified ? (
+                          <>
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>Human Verified</span>
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle className="h-3 w-3" />
+                            <span>Needs Review</span>
+                          </>
+                        )}
+                      </Badge>
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant={row.human_verified ? "secondary" : "primary"}
+                      disabled={!canEdit || verifyingId === row.id}
+                      onClick={() => handleToggleVerified(row)}
+                    >
+                      {verifyingId === row.id
+                        ? "Saving..."
+                        : row.human_verified
+                        ? "Unverify"
+                        : "Mark Verified"}
+                    </Button>
+                  </div>
+
+                  {row.extracted_value_text && (
+                    <div className="text-sm font-medium text-[var(--text-primary)]">
+                      {row.extracted_value_text}
+                    </div>
+                  )}
+
+                  <blockquote className="rounded-lg border-l-4 border-[var(--brand-blue)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+                    “{row.source_snippet}”
+                  </blockquote>
+
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+                    <span>
+                      Source: <strong>{row.source_file_name}</strong> (Page {row.page_number})
+                    </span>
+                    <span>•</span>
+                    <span>
+                      OCR: <code>{row.ocr_tool_used}</code>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      AI Engine: <code>{row.llm_provider_used}</code>
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

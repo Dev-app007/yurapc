@@ -8,6 +8,8 @@ export interface AiEngineRecord {
   costTier: "free" | "paid";
   isEnabled: boolean;
   priorityOrder: number;
+  usageMode?: "free_relay" | "smart_hybrid" | "best_result_everywhere";
+  secretConfigured?: boolean;
   status: "ready" | "cooldown" | "disabled";
   note: string;
 }

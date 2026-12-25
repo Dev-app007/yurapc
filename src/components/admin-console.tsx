@@ -84,6 +84,8 @@ export function AdminConsole() {
               costTier: row.cost_tier as "free" | "paid",
               isEnabled: Boolean(row.is_enabled),
               priorityOrder: Number(row.priority_order),
+              usageMode: (row.usage_mode as AiEngineRecord["usageMode"]) ?? "free_relay",
+              secretConfigured: Boolean(row.secretConfigured),
               status: row.is_enabled ? "ready" : "disabled",
               note: String(row.status_note ?? ""),
             }))
@@ -183,6 +185,67 @@ export function AdminConsole() {
       createdAt: new Date().toISOString(),
     };
     setAuditLogs((prev) => [nextLog, ...prev]);
+  };
+
+  const currentAiUsageMode = aiEngines[0]?.usageMode ?? "free_relay";
+
+  const handleAiModeChange = async (
+    nextMode: "free_relay" | "smart_hybrid" | "best_result_everywhere"
+  ) => {
+    if (!isAdmin) {
+      setErrorBanner("Access Blocked: Only Admin role can change AI router mode.");
+      return;
+    }
+    if (!liveUser) {
+      setAiEngines((prev) => prev.map((e) => ({ ...e, usageMode: nextMode })));
+      return;
+    }
+    setSavingKey("ai_mode");
+    const res = await fetch("/api/ai-engines/toggle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ usageMode: nextMode }),
+    });
+    const json = await res.json().catch(() => ({}));
+    setSavingKey(null);
+    if (!res.ok) {
+      setErrorBanner(json.error ?? "Failed to update AI mode.");
+      return;
+    }
+    setErrorBanner(null);
+    loadFromSupabase();
+  };
+
+  const handleToggleAiEngine = async (engine: AiEngineRecord) => {
+    if (!isAdmin) {
+      setErrorBanner("Access Blocked: Only Admin role can toggle AI or OCR engines.");
+      return;
+    }
+    const nextEnabled = !engine.isEnabled;
+    if (!liveUser) {
+      setAiEngines((prev) =>
+        prev.map((e) =>
+          e.id === engine.id
+            ? { ...e, isEnabled: nextEnabled, status: nextEnabled ? "ready" : "disabled" }
+            : e
+        )
+      );
+      return;
+    }
+    setSavingKey(engine.engineKey);
+    const res = await fetch("/api/ai-engines/toggle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ engineKey: engine.engineKey, nextEnabled }),
+    });
+    const json = await res.json().catch(() => ({}));
+    setSavingKey(null);
+    if (!res.ok) {
+      setErrorBanner(json.error ?? "Failed to toggle AI engine.");
+      return;
+    }
+    setErrorBanner(null);
+    loadFromSupabase();
   };
 
   const filteredLogs = useMemo(() => {
@@ -407,16 +470,36 @@ export function AdminConsole() {
       </Card>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="flex items-center gap-2">
             <Cpu className="h-4 w-4 text-[var(--brand-blue)]" />
             AI &amp; Hindi/English OCR Router (Free Failover Chain + Optional Paid Best-Result)
           </CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
+              Routing Mode:
+            </label>
+            <select
+              value={currentAiUsageMode}
+              disabled={!isAdmin || savingKey === "ai_mode"}
+              onChange={(e) =>
+                handleAiModeChange(
+                  e.target.value as "free_relay" | "smart_hybrid" | "best_result_everywhere"
+                )
+              }
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium"
+            >
+              <option value="free_relay">$0 Free Relay Only (Default)</option>
+              <option value="smart_hybrid">Smart Hybrid (Paid on complex docs)</option>
+              <option value="best_result_everywhere">Paid Best-Result Everywhere</option>
+            </select>
+          </div>
         </CardHeader>
         <CardContent>
           <p className="mb-4 text-sm text-[var(--text-secondary)]">
-            Free engines run automatically in priority order (#1 → #2 → #3). Paid best-result
-            tools stay OFF while you are in <strong>$0 Free Mode</strong>.
+            Free engines run automatically in priority order (#1 → #2 → #3). Switch any Free or Paid
+            engine On/Off cleanly below. Paid tools stay skipped unless turned On and Routing Mode
+            allows Paid.
           </p>
           <div className="grid gap-3 md:grid-cols-2">
             {aiEngines.map((engine) => (
@@ -427,30 +510,50 @@ export function AdminConsole() {
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-semibold">{engine.displayName}</span>
-                    <Badge variant={engine.costTier === "free" ? "go" : "neutral"}>
+                    <Badge variant={engine.costTier === "free" ? "go" : "gold"}>
                       <span>
                         {engine.costTier === "free"
                           ? `Free Relay #${engine.priorityOrder}`
-                          : "Paid (OFF)"}
+                          : "Paid Option"}
                       </span>
                     </Badge>
                     <Badge variant="brand">
                       <span>{engine.category.toUpperCase()}</span>
                     </Badge>
+                    {engine.secretConfigured ? (
+                      <Badge variant="go">
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>Key Set</span>
+                      </Badge>
+                    ) : null}
                   </div>
                   <p className="mt-1 text-xs text-[var(--text-secondary)]">{engine.note}</p>
                 </div>
-                {engine.isEnabled ? (
-                  <Badge variant="go">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>Ready</span>
-                  </Badge>
-                ) : (
-                  <Badge variant="neutral">
-                    <AlertTriangle className="h-3 w-3" />
-                    <span>Off</span>
-                  </Badge>
-                )}
+                <div className="flex shrink-0 items-center gap-2">
+                  {engine.isEnabled ? (
+                    <Badge variant="go">
+                      <CheckCircle2 className="h-3 w-3" />
+                      <span>On</span>
+                    </Badge>
+                  ) : (
+                    <Badge variant="neutral">
+                      <AlertTriangle className="h-3 w-3" />
+                      <span>Off</span>
+                    </Badge>
+                  )}
+                  <Button
+                    size="sm"
+                    variant={engine.isEnabled ? "secondary" : "primary"}
+                    disabled={!isAdmin || savingKey === engine.engineKey}
+                    onClick={() => handleToggleAiEngine(engine)}
+                  >
+                    {savingKey === engine.engineKey
+                      ? "..."
+                      : engine.isEnabled
+                      ? "Disable"
+                      : "Enable"}
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

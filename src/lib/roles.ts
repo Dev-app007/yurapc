@@ -114,7 +114,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: "qualification",
     label: "Qualify & Clarifications",
     href: "/workspace/qualification",
-    phaseBadge: "Phase 2",
+    phaseBadge: "Live",
     section: "workspace",
     roles: ALL_INTERNAL_ROLES,
   },

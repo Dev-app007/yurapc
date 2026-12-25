@@ -34,7 +34,12 @@ export async function GET() {
 
   return NextResponse.json({
     sources: sources ?? [],
-    aiEngines: engines ?? [],
+    aiEngines: (engines ?? []).map((row) => ({
+      ...row,
+      secretConfigured: Boolean(
+        row.secret_env_var_name && process.env[row.secret_env_var_name]?.trim()
+      ),
+    })),
     auditLogs: logs ?? [],
   });
 }
