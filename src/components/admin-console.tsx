@@ -1,0 +1,394 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Cpu,
+  Download,
+  Lock,
+  Power,
+  Scale,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  INITIAL_AI_ENGINES,
+  INITIAL_SAMPLE_AUDIT_LOGS,
+  INITIAL_SAMPLE_SOURCES,
+  type AiEngineRecord,
+  type AuditLogEntry,
+} from "@/lib/sample-data";
+import {
+  validateAndApplySourceToggle,
+  type LegalApprovalInput,
+  type TenderSourceRecord,
+} from "@/lib/sources";
+import { formatIstDateTime, sanitizeCsvCell } from "@/lib/formatters";
+import { canManageSourcesAndAi, canViewAuditLog } from "@/lib/roles";
+import { useBidCommandShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export function AdminConsole() {
+  const { role } = useBidCommandShell();
+  const isAdmin = canManageSourcesAndAi(role);
+  const canReadAudit = canViewAuditLog(role);
+
+  const [sources, setSources] = useState<TenderSourceRecord[]>(INITIAL_SAMPLE_SOURCES);
+  const [aiEngines] = useState<AiEngineRecord[]>(INITIAL_AI_ENGINES);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_SAMPLE_AUDIT_LOGS);
+  const nextLogIdRef = React.useRef<number>(100);
+
+  const [legalSourceId, setLegalSourceId] = useState<number | null>(null);
+  const [legalName, setLegalName] = useState("");
+  const [legalDate, setLegalDate] = useState("2026-12-25");
+  const [legalNotes, setLegalNotes] = useState("");
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [auditSearch, setAuditSearch] = useState("");
+
+  const handleToggleSource = (source: TenderSourceRecord, legalInput?: LegalApprovalInput) => {
+    if (!isAdmin) {
+      setErrorBanner("Access Blocked: Only Admin role can switch tender source plug-ins.");
+      return;
+    }
+
+    const nextEnabled = !source.isEnabled;
+    if (nextEnabled && source.sourceType === "approved_public_page" && !legalInput) {
+      setLegalSourceId(source.id);
+      setErrorBanner(null);
+      return;
+    }
+
+    const outcome = validateAndApplySourceToggle(source, nextEnabled, legalInput);
+    if (!outcome.allowed || !outcome.updatedSource) {
+      setErrorBanner(outcome.reason ?? "Toggle not allowed.");
+      return;
+    }
+
+    setErrorBanner(null);
+    setLegalSourceId(null);
+    setSources((prev) =>
+      prev.map((item) => (item.id === source.id ? outcome.updatedSource! : item))
+    );
+
+    nextLogIdRef.current += 1;
+    const nextLog: AuditLogEntry = {
+      id: nextLogIdRef.current,
+      actorName: "Preview Admin",
+      actorRole: role,
+      action: nextEnabled ? "SOURCE_ENABLED" : "SOURCE_DISABLED",
+      entityType: "tender_sources",
+      entityId: source.sourceKey,
+      summary: nextEnabled
+        ? `Turned ON "${source.displayName}"${
+            legalInput ? ` (Lawyer sign-off: ${legalInput.approvedBy})` : ""
+          }.`
+        : `Turned OFF "${source.displayName}".`,
+      createdAt: new Date().toISOString(),
+    };
+    setAuditLogs((prev) => [nextLog, ...prev]);
+  };
+
+  const filteredLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return auditLogs;
+    return auditLogs.filter(
+      (entry) =>
+        entry.summary.toLowerCase().includes(q) ||
+        entry.action.toLowerCase().includes(q) ||
+        entry.entityId.toLowerCase().includes(q) ||
+        entry.actorRole.toLowerCase().includes(q)
+    );
+  }, [auditLogs, auditSearch]);
+
+  const exportAuditCsv = () => {
+    const header = ["Timestamp (IST)", "Actor", "Role", "Action", "Entity", "Summary"];
+    const rows = filteredLogs.map((log) => [
+      sanitizeCsvCell(formatIstDateTime(log.createdAt)),
+      sanitizeCsvCell(log.actorName),
+      sanitizeCsvCell(log.actorRole),
+      sanitizeCsvCell(log.action),
+      sanitizeCsvCell(`${log.entityType}:${log.entityId}`),
+      sanitizeCsvCell(log.summary),
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "bidcommand-audit-log.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (!canReadAudit) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-3 py-8">
+          <Badge variant="nogo">
+            <Lock className="h-3.5 w-3.5" />
+            <span>Access Restricted</span>
+          </Badge>
+          <h1 className="text-lg font-semibold">Admin &amp; Audit Console Blocked</h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Your selected preview role (<strong>{role}</strong>) cannot view governance settings
+            or system audit logs. Switch Role Preview to <strong>Admin</strong> to test source
+            plug-ins.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">
+            Admin: Source Plug-ins, Free AI Relay &amp; Audit Log
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Every intake source is an independent On/Off plug-in. Public web pages stay locked
+            until lawyer sign-off is saved.
+          </p>
+        </div>
+        <Badge variant="gold">
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span>$0 Free AI &amp; OCR Relay Active</span>
+        </Badge>
+      </div>
+
+      {errorBanner && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-[var(--status-nogo)]/40 bg-[var(--status-nogo-bg)] px-4 py-3 text-sm font-medium text-[var(--status-nogo)]"
+        >
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <span>{errorBanner}</span>
+        </div>
+      )}
+
+      {/* Source Plug-in Controls */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Power className="h-4 w-4 text-[var(--brand-blue)]" />
+            Approved Tender Sources (Plug-in Switches)
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {sources.map((source) => (
+            <div
+              key={source.id}
+              className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 sm:flex-row sm:items-center"
+            >
+              <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold">{source.displayName}</span>
+                  {source.isEnabled ? (
+                    <Badge variant="go">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>Enabled</span>
+                    </Badge>
+                  ) : (
+                    <Badge variant="neutral">
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>Disabled</span>
+                    </Badge>
+                  )}
+                  {source.sourceType === "approved_public_page" && (
+                    <Badge variant={source.legalApprovedBy ? "go" : "fix"}>
+                      <Scale className="h-3.5 w-3.5" />
+                      <span>
+                        {source.legalApprovedBy
+                          ? `Lawyer Approved: ${source.legalApprovedBy}`
+                          : "Needs Lawyer Sign-Off"}
+                      </span>
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-sm text-[var(--text-secondary)]">{source.description}</p>
+              </div>
+
+              <Button
+                variant={source.isEnabled ? "secondary" : "primary"}
+                size="sm"
+                disabled={!isAdmin}
+                onClick={() => handleToggleSource(source)}
+              >
+                {source.isEnabled ? "Turn Off" : "Turn On"}
+              </Button>
+            </div>
+          ))}
+
+          {/* Lawyer Sign-Off Modal Box */}
+          {legalSourceId !== null && (
+            <div className="mt-2 rounded-xl border-2 border-[var(--brand-gold)] bg-[var(--brand-gold-bg)] p-4">
+              <div className="flex items-center gap-2 font-semibold text-[var(--brand-gold)]">
+                <Scale className="h-4 w-4" />
+                <span>Lawyer Approval Required Before Enabling Public Web Source</span>
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Rule #2 check: Enter the approving lawyer&apos;s name, sign-off date, and portal scope.
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <input
+                  type="text"
+                  placeholder="Approving Lawyer Name"
+                  value={legalName}
+                  onChange={(e) => setLegalName(e.target.value)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                />
+                <input
+                  type="date"
+                  value={legalDate}
+                  onChange={(e) => setLegalDate(e.target.value)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="Approved URLs / Legal Ref"
+                  value={legalNotes}
+                  onChange={(e) => setLegalNotes(e.target.value)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="mt-3 flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const target = sources.find((s) => s.id === legalSourceId);
+                    if (target) {
+                      handleToggleSource(target, {
+                        approvedBy: legalName,
+                        approvedAt: legalDate,
+                        notes: legalNotes,
+                      });
+                    }
+                  }}
+                >
+                  Save Legal Sign-Off &amp; Enable
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setLegalSourceId(null)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* AI & OCR Failover Relay Overview */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Cpu className="h-4 w-4 text-[var(--brand-blue)]" />
+            AI &amp; Hindi/English OCR Router (Free Failover Chain + Optional Paid Best-Result)
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="mb-4 text-sm text-[var(--text-secondary)]">
+            Free engines run automatically in priority order (#1 → #2 → #3). If one hits a daily
+            limit, the next takes over automatically. Paid best-result tools stay OFF while you
+            are in <strong>$0 Free Mode</strong> (wired in Phase 2).
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            {aiEngines.map((engine) => (
+              <div
+                key={engine.id}
+                className="flex items-start justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-semibold">{engine.displayName}</span>
+                    <Badge variant={engine.costTier === "free" ? "go" : "neutral"}>
+                      <span>
+                        {engine.costTier === "free"
+                          ? `Free Relay #${engine.priorityOrder}`
+                          : "Paid (OFF)"}
+                      </span>
+                    </Badge>
+                    <Badge variant="brand">
+                      <span>{engine.category.toUpperCase()}</span>
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">{engine.note}</p>
+                </div>
+                {engine.isEnabled ? (
+                  <Badge variant="go">
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>Ready</span>
+                  </Badge>
+                ) : (
+                  <Badge variant="neutral">
+                    <AlertTriangle className="h-3 w-3" />
+                    <span>Off</span>
+                  </Badge>
+                )}
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Immutable Audit Log */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Audit Log (Append-Only • IST Timestamps)</CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+              <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <input
+                type="text"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Filter audit entries..."
+                className="bg-transparent text-xs focus:outline-none"
+              />
+            </div>
+            <Button size="sm" variant="secondary" onClick={exportAuditCsv}>
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="overflow-x-auto p-0">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-xs uppercase text-[var(--text-secondary)]">
+              <tr>
+                <th className="px-4 py-2.5">When (IST)</th>
+                <th className="px-4 py-2.5">Actor / Role</th>
+                <th className="px-4 py-2.5">Action</th>
+                <th className="px-4 py-2.5">Summary</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {filteredLogs.map((log) => (
+                <tr key={log.id} className="hover:bg-[var(--bg-muted)]/40">
+                  <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap">
+                    {formatIstDateTime(log.createdAt)}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs">
+                    <span className="font-semibold">{log.actorName}</span>{" "}
+                    <span className="text-[var(--text-secondary)]">({log.actorRole})</span>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <Badge variant="brand">{log.action}</Badge>
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-[var(--text-primary)]">{log.summary}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
