@@ -7,8 +7,8 @@ import {
   parseInrAmount,
   parseIstDateTimeToIso,
   parseTenderCsv,
-  sampleLicensedFeedAdapter,
 } from "../src/lib/ingestion";
+import { testLicensedFeedAdapter } from "./fixtures/synthetic";
 import { computeBufferSha256, runTenderIntakeBatch } from "../src/lib/intake-service";
 import { isDevDirectAccessEnabled, resolveEffectiveDevRole } from "../src/lib/dev-auth";
 import type { AuthenticatedProfile } from "../src/lib/server-auth";
@@ -157,7 +157,7 @@ describe("Deduplication & Source Lock Enforcement (Rule #2 & Phase 1)", () => {
       databaseRole: "admin",
     };
 
-    const candidates = await sampleLicensedFeedAdapter.fetchTenders({});
+    const candidates = await testLicensedFeedAdapter.fetchTenders({});
     const summary = await runTenderIntakeBatch({
       admin: fakeAdmin as never,
       profile,
@@ -173,7 +173,7 @@ describe("Deduplication & Source Lock Enforcement (Rule #2 & Phase 1)", () => {
 
   it("imports unique tenders, skips duplicates, and logs intake run when source is ON", async () => {
     const storedTenders: Array<Record<string, unknown>> = [
-      { id: 1, portal_name: "Sample GeM", bid_number: "SAMPLE-FEED-2026-101" },
+      { id: 1, portal_name: "Test GeM", bid_number: "TEST-FEED-101" },
     ];
     const storedRuns: Array<Record<string, unknown>> = [];
     const storedAudit: Array<Record<string, unknown>> = [];
@@ -253,7 +253,7 @@ describe("Deduplication & Source Lock Enforcement (Rule #2 & Phase 1)", () => {
       databaseRole: "admin",
     };
 
-    const candidates = await sampleLicensedFeedAdapter.fetchTenders({});
+    const candidates = await testLicensedFeedAdapter.fetchTenders({});
     const summary = await runTenderIntakeBatch({
       admin: fakeAdmin as never,
       profile,

@@ -1,17 +1,10 @@
 import { NextResponse } from "next/server";
 import {
-  INITIAL_SAMPLE_LEADERSHIP_TENDERS,
   computeLeadershipMetrics,
   type LeadershipTenderInput,
 } from "@/lib/leadership";
-import {
-  INITIAL_SAMPLE_POST_AWARD_CONTRACTS,
-  type PostAwardContractRecord,
-} from "@/lib/post-award-rejections";
-import {
-  INITIAL_SAMPLE_PUBLISHED_RESULTS,
-  type PublishedResultRecord,
-} from "@/lib/rivals";
+import { type PostAwardContractRecord } from "@/lib/post-award-rejections";
+import { type PublishedResultRecord } from "@/lib/rivals";
 import { requireRole } from "@/lib/server-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
@@ -54,26 +47,15 @@ export async function GET() {
     (e) => e && (e.message.includes("schema cache") || e.message.includes("does not exist"))
   );
 
-  const tenders: LeadershipTenderInput[] =
-    tenderRows && tenderRows.length > 0
-      ? (tenderRows as LeadershipTenderInput[])
-      : INITIAL_SAMPLE_LEADERSHIP_TENDERS;
-
+  const tenders: LeadershipTenderInput[] = (tenderRows ?? []) as LeadershipTenderInput[];
   const publishedResults: PublishedResultRecord[] =
-    !resErr && resultRows && resultRows.length > 0
-      ? (resultRows as PublishedResultRecord[])
-      : INITIAL_SAMPLE_PUBLISHED_RESULTS;
-
+    !resErr && resultRows ? (resultRows as PublishedResultRecord[]) : [];
   const contracts: PostAwardContractRecord[] =
-    !conErr && contractRows && contractRows.length > 0
-      ? (contractRows as PostAwardContractRecord[])
-      : INITIAL_SAMPLE_POST_AWARD_CONTRACTS;
-
+    !conErr && contractRows ? (contractRows as PostAwardContractRecord[]) : [];
   const certificates: CertificateRecord[] =
     !certErr && certRows && certRows.length > 0
       ? (certRows as CertificateRecord[])
       : INITIAL_YURAPC_CERTIFICATES;
-
   const companyProfile: CompanyComplianceRecord =
     !compErr && companyRow
       ? (companyRow as CompanyComplianceRecord)
@@ -90,7 +72,6 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     usingFallbackDefaults: missingTables,
-    usingSampleTenders: !(tenderRows && tenderRows.length > 0),
     metrics,
   });
 }

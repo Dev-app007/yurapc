@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   canAccessLeadershipDashboard,
   computeLeadershipMetrics,
-  getInitialLeadershipDashboardPreview,
+  getEmptyLeadershipMetrics,
 } from "../src/lib/leadership";
 import { NAVIGATION_ITEMS, type UserRole } from "../src/lib/roles";
 import { INITIAL_COMPANY_PROFILE, INITIAL_YURAPC_CERTIFICATES } from "../src/lib/vault";
+import {
+  TEST_LEADERSHIP_TENDERS,
+  TEST_POST_AWARD_CONTRACTS,
+  TEST_PUBLISHED_RESULTS,
+} from "./fixtures/synthetic";
 
 describe("Phase 4 Step 4.3 — Leadership Executive Dashboard & Complete Platform Checks", () => {
   const allRoles: UserRole[] = [
@@ -26,9 +31,15 @@ describe("Phase 4 Step 4.3 — Leadership Executive Dashboard & Complete Platfor
   });
 
   it("aggregates active pipeline INR in Lakh/Crore, pass rate (n = X), win rate (n = X), and loss/skip reasons", () => {
-    const metrics = getInitialLeadershipDashboardPreview();
+    const metrics = computeLeadershipMetrics({
+      tenders: TEST_LEADERSHIP_TENDERS,
+      publishedResults: TEST_PUBLISHED_RESULTS,
+      contracts: TEST_POST_AWARD_CONTRACTS,
+      certificates: INITIAL_YURAPC_CERTIFICATES,
+      companyProfile: INITIAL_COMPANY_PROFILE,
+    });
 
-    expect(metrics.activePipelineCount).toBe(2); // 48.5L + 1.65Cr = 2.135Cr -> ₹2.14 Cr
+    expect(metrics.activePipelineCount).toBe(2); // 48.5L + 1.65Cr = 2.135Cr -> ₹2.13 Cr
     expect(metrics.activePipelineValueInr).toBe(21_350_000);
     expect(metrics.activePipelineValueDisplay).toBe("₹2.13 Cr");
     expect(metrics.wonCount).toBe(1);
@@ -38,17 +49,10 @@ describe("Phase 4 Step 4.3 — Leadership Executive Dashboard & Complete Platfor
     expect(metrics.lossAndSkipReasons.length).toBeGreaterThanOrEqual(3);
     expect(metrics.verifiedCertCount).toBe(0);
     expect(metrics.msmeCategory).toBe("UNCONFIRMED");
-    expect(metrics.includesSampleData).toBe(true);
   });
 
   it("handles zero decided tenders safely without NaN and always prints (n = 0)", () => {
-    const empty = computeLeadershipMetrics({
-      tenders: [],
-      publishedResults: [],
-      contracts: [],
-      certificates: INITIAL_YURAPC_CERTIFICATES,
-      companyProfile: INITIAL_COMPANY_PROFILE,
-    });
+    const empty = getEmptyLeadershipMetrics();
 
     expect(empty.activePipelineValueDisplay).toBe("₹0");
     expect(empty.technicalPassDisplay).toBe("N/A (n = 0)");

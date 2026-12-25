@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Cpu,
   Download,
+  ExternalLink,
   FileCheck2,
   Lock,
   ShieldAlert,
@@ -564,23 +565,53 @@ export function CatalogueVaultWorkspace() {
                     <span className="truncate text-[11px] text-[var(--text-secondary)]">
                       {cert.document_file_name ?? "No file uploaded yet"}
                     </span>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={needsPhase2Sql}
-                      onClick={() => {
-                        setVerifyingCert(cert);
-                        setCertNumber(cert.certificate_number ?? "");
-                        setCertIssuer(cert.issuing_body ?? "");
-                        setCertExpiry(
-                          cert.expires_at ? cert.expires_at.slice(0, 10) : ""
-                        );
-                        setCertFile(null);
-                      }}
-                    >
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>{ev.effectiveStatus === "VERIFIED" ? "Renew / Update" : "Upload & Verify"}</span>
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      {cert.document_storage_path && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={async () => {
+                            const res = await fetch(
+                              `/api/storage/signed-url?bucket=compliance-vault&path=${encodeURIComponent(
+                                cert.document_storage_path!
+                              )}`
+                            );
+                            const json = (await res.json().catch(() => ({}))) as {
+                              signedUrl?: string;
+                              error?: string;
+                            };
+                            if (res.ok && json.signedUrl) {
+                              window.open(json.signedUrl, "_blank", "noopener,noreferrer");
+                            } else {
+                              setBanner({
+                                tone: "nogo",
+                                text: json.error ?? "Unable to generate download link.",
+                              });
+                            }
+                          }}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>View PDF</span>
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={needsPhase2Sql}
+                        onClick={() => {
+                          setVerifyingCert(cert);
+                          setCertNumber(cert.certificate_number ?? "");
+                          setCertIssuer(cert.issuing_body ?? "");
+                          setCertExpiry(
+                            cert.expires_at ? cert.expires_at.slice(0, 10) : ""
+                          );
+                          setCertFile(null);
+                        }}
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>{ev.effectiveStatus === "VERIFIED" ? "Renew / Update" : "Upload & Verify"}</span>
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ))}

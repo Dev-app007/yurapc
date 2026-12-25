@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   formatInrExact,
   formatInrLakhCrore,
@@ -26,7 +27,6 @@ import {
   sanitizeCsvCell,
 } from "@/lib/formatters";
 import {
-  INITIAL_SAMPLE_POST_AWARD_CONTRACTS,
   evaluatePostAwardContractHealth,
   summarizePostAwardPortfolio,
   type DeliveryStatus,
@@ -43,16 +43,14 @@ export function PostAwardTracker() {
   const canEdit = ["admin", "leadership", "bid_manager", "finance"].includes(role);
 
   const [needsPhase4Sql, setNeedsPhase4Sql] = useState(false);
-  const [contracts, setContracts] = useState<PostAwardContractRecord[]>(
-    INITIAL_SAMPLE_POST_AWARD_CONTRACTS
-  );
+  const [contracts, setContracts] = useState<PostAwardContractRecord[]>([]);
   const [refundRefs, setRefundRefs] = useState<Record<number, string>>({});
 
-  const [newContractRef, setNewContractRef] = useState("SAMPLE-GEMC-2026-NEW");
-  const [newBuyerName, setNewBuyerName] = useState("[SAMPLE DATA] State Education Society");
-  const [newContractVal, setNewContractVal] = useState("45.0 L");
-  const [newEpbgAmount, setNewEpbgAmount] = useState("2.25 L");
-  const [newEmdAmount, setNewEmdAmount] = useState("90,000");
+  const [newContractRef, setNewContractRef] = useState("");
+  const [newBuyerName, setNewBuyerName] = useState("");
+  const [newContractVal, setNewContractVal] = useState("");
+  const [newEpbgAmount, setNewEpbgAmount] = useState("");
+  const [newEmdAmount, setNewEmdAmount] = useState("");
 
   const [savingId, setSavingId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -65,7 +63,7 @@ export function PostAwardTracker() {
     const json = await res.json().catch(() => null);
     if (!res.ok || !json) return;
     setNeedsPhase4Sql(Boolean(json.needsPhase4Sql));
-    setContracts((json.contracts ?? INITIAL_SAMPLE_POST_AWARD_CONTRACTS) as PostAwardContractRecord[]);
+    setContracts((json.contracts ?? []) as PostAwardContractRecord[]);
   }, []);
 
   useEffect(() => {
@@ -76,9 +74,7 @@ export function PostAwardTracker() {
       .then((json) => {
         if (cancelled || !json) return;
         setNeedsPhase4Sql(Boolean(json.needsPhase4Sql));
-        setContracts(
-          (json.contracts ?? INITIAL_SAMPLE_POST_AWARD_CONTRACTS) as PostAwardContractRecord[]
-        );
+        setContracts((json.contracts ?? []) as PostAwardContractRecord[]);
       })
       .catch(() => {});
     return () => {
@@ -273,7 +269,7 @@ export function PostAwardTracker() {
       {needsPhase4Sql && (
         <PhaseSqlBanner
           phaseLabel="Phase 4"
-          description="Showing [SAMPLE DATA] contracts in preview mode. Complete Phases 2–4 SQL setup in Admin to save ePBG, delivery & EMD refund updates in Supabase."
+          description="Phases 2–4 tables are not initialized in Supabase yet. Complete setup in Admin to track ePBG instruments, delivery milestones, and EMD refunds in Supabase."
         />
       )}
 
@@ -444,6 +440,13 @@ export function PostAwardTracker() {
 
       {/* Contracts Ledger */}
       <div className="flex flex-col gap-4">
+        {filteredContracts.length === 0 && (
+          <EmptyState
+            icon={Truck}
+            title="No Post-Award Contracts Tracked Yet"
+            description="Add a won GeM contract or PSU PO above to track ePBG validity, delivery milestones, liquidated-damage penalties, payments, and EMD refunds."
+          />
+        )}
         {filteredContracts.map((c) => {
           const health = evaluatePostAwardContractHealth(c);
           return (

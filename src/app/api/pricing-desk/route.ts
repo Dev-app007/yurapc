@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  INITIAL_SAMPLE_L1_BENCHMARKS,
-  INITIAL_SAMPLE_PRICING_SHEET,
+  EMPTY_PRICING_SHEET,
   computePricingBreakdown,
   validatePricingInputs,
 } from "@/lib/pricing-desk";
@@ -111,7 +110,8 @@ export async function GET(request: Request) {
         approvedByLeadership: Boolean(savedSheet.approved_by_leadership),
       }
     : {
-        ...INITIAL_SAMPLE_PRICING_SHEET,
+        ...EMPTY_PRICING_SHEET,
+        quantity: 1,
         approvedByFinance: false,
         approvedByLeadership: false,
       };
@@ -129,10 +129,7 @@ export async function GET(request: Request) {
     activeTenderId: targetTender?.id ?? null,
     pricingSheet: initialInput,
     breakdown,
-    benchmarks:
-      !needsPhase3Sql && benchmarks && benchmarks.length > 0
-        ? benchmarks
-        : INITIAL_SAMPLE_L1_BENCHMARKS,
+    benchmarks: !needsPhase3Sql && benchmarks ? benchmarks : [],
   });
 }
 

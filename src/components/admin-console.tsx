@@ -17,17 +17,15 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import {
-  INITIAL_AI_ENGINES,
-  INITIAL_SAMPLE_AUDIT_LOGS,
-  INITIAL_SAMPLE_SOURCES,
+  DEFAULT_AI_ENGINES,
   type AiEngineRecord,
-  type AuditLogEntry,
-} from "@/lib/sample-data";
+} from "@/lib/ai-router";
 import {
+  DEFAULT_TENDER_SOURCES,
   validateAndApplySourceToggle,
+  type AuditLogEntry,
   type LegalApprovalInput,
   type TenderSourceRecord,
 } from "@/lib/sources";
@@ -43,9 +41,9 @@ export function AdminConsole() {
   const isAdmin = canManageSourcesAndAi(role);
   const canReadAudit = canViewAuditLog(role);
 
-  const [sources, setSources] = useState<TenderSourceRecord[]>(INITIAL_SAMPLE_SOURCES);
-  const [aiEngines, setAiEngines] = useState<AiEngineRecord[]>(INITIAL_AI_ENGINES);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_SAMPLE_AUDIT_LOGS);
+  const [sources, setSources] = useState<TenderSourceRecord[]>(DEFAULT_TENDER_SOURCES);
+  const [aiEngines, setAiEngines] = useState<AiEngineRecord[]>(DEFAULT_AI_ENGINES);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [liveSynced, setLiveSynced] = useState(false);
 
   const [legalSourceId, setLegalSourceId] = useState<number | null>(null);
@@ -67,7 +65,6 @@ export function AdminConsole() {
   } | null>(null);
   const [setupNotice, setSetupNotice] = useState<string | null>(null);
   const [copyingSql, setCopyingSql] = useState(false);
-  const [seedingSampleTenders, setSeedingSampleTenders] = useState(false);
   const nextLogIdRef = React.useRef<number>(100);
 
   const loadSetupStatus = useCallback(() => {
@@ -169,35 +166,6 @@ export function AdminConsole() {
       setSetupNotice("Clipboard copy failed — open supabase/setup_phases_2_to_4.sql directly.");
     } finally {
       setCopyingSql(false);
-    }
-  };
-
-  const handleSeedSampleTenders = async () => {
-    setSeedingSampleTenders(true);
-    setSetupNotice(null);
-    try {
-      const res = await fetch("/api/setup-status", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "seed_sample_tenders" }),
-      });
-      const json = (await res.json()) as {
-        ok?: boolean;
-        insertedCount?: number;
-        duplicateCount?: number;
-        error?: string;
-      };
-      if (!res.ok || !json.ok) {
-        setSetupNotice(json.error ?? "Failed to seed sample pipeline tenders.");
-      } else {
-        setSetupNotice(
-          `Added ${json.insertedCount ?? 0} [SAMPLE DATA] tender(s) (${json.duplicateCount ?? 0} already present).`
-        );
-        loadSetupStatus();
-        loadFromSupabase();
-      }
-    } finally {
-      setSeedingSampleTenders(false);
     }
   };
 
@@ -501,21 +469,19 @@ export function AdminConsole() {
               ))}
             </div>
 
-            {(!setupStatus.allPhasesReady || setupStatus.phases.phase1.rowCount === 0) && (
+            {!setupStatus.allPhasesReady && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-3 py-2.5 text-xs">
                 <span className="text-[var(--text-secondary)]">
-                  {!setupStatus.allPhasesReady
-                    ? "Copy the one-paste Phases 2–4 SQL bundle, paste it into Supabase SQL Editor, click Run, then click Re-check DB."
-                    : "Database schema is complete! Add optional [SAMPLE DATA] tenders if you want sample pipeline cards to explore."}
+                  Copy the one-paste Phases 2–4 SQL bundle, paste it into Supabase SQL Editor, click Run, then click Re-check DB.
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  {!setupStatus.allPhasesReady && isAdmin && (
+                  {isAdmin && (
                     <Button size="sm" variant="primary" disabled={copyingSql} onClick={handleCopySetupSql}>
                       <Copy className="h-3.5 w-3.5" />
                       <span>{copyingSql ? "Copying..." : "Copy Phases 2–4 SQL"}</span>
                     </Button>
                   )}
-                  {!setupStatus.allPhasesReady && setupStatus.supabaseSqlEditorUrl && (
+                  {setupStatus.supabaseSqlEditorUrl && (
                     <a
                       href={setupStatus.supabaseSqlEditorUrl}
                       target="_blank"
@@ -525,19 +491,6 @@ export function AdminConsole() {
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>Open Supabase SQL Editor</span>
                     </a>
-                  )}
-                  {setupStatus.phases.phase1.ready && setupStatus.phases.phase1.rowCount === 0 && isAdmin && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={seedingSampleTenders}
-                      onClick={handleSeedSampleTenders}
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>
-                        {seedingSampleTenders ? "Loading..." : "Load [SAMPLE DATA] Tenders"}
-                      </span>
-                    </Button>
                   )}
                 </div>
               </div>

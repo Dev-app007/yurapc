@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseInrAmount, parseIstDateTimeToIso } from "@/lib/ingestion";
 import {
-  INITIAL_SAMPLE_POST_AWARD_CONTRACTS,
   summarizePostAwardPortfolio,
   validateEmdRefundUpdate,
   type PostAwardContractRecord,
@@ -70,9 +69,7 @@ export async function GET() {
   }
 
   const contracts: PostAwardContractRecord[] =
-    !needsPhase4Sql && rows && rows.length > 0
-      ? (rows as PostAwardContractRecord[])
-      : INITIAL_SAMPLE_POST_AWARD_CONTRACTS;
+    !needsPhase4Sql && rows ? (rows as PostAwardContractRecord[]) : [];
 
   return NextResponse.json({
     needsPhase4Sql,

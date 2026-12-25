@@ -525,41 +525,28 @@ export function extractDigitalPdfHints(rawTextUtf8OrLatin1: string): {
 }
 
 /**
- * Sample Licensed Feed Adapter proving the plug-in contract using clearly tagged [SAMPLE DATA].
+ * Commercial Licensed Feed Adapter contract (reads configured vendor endpoint when credentials exist).
  */
-export const sampleLicensedFeedAdapter: LicensedFeedAdapter = {
+export const licensedFeedAdapter: LicensedFeedAdapter = {
   adapterKey: "licensed_feed",
-  displayName: "Licensed Tender Feed Connector (Sample Dry-Run)",
+  displayName: "Licensed Tender Feed Connector",
   requiresApiKey: true,
-  async fetchTenders() {
-    return [
-      {
-        portalName: "Sample GeM",
-        bidNumber: "SAMPLE-FEED-2026-101",
-        title: "[SAMPLE DATA] Supply of 120 Desktop Computers (YD100 Class) for State Secretariat",
-        buyerName: "Sample General Administration Department",
-        departmentName: "IT Cell",
-        stateCode: "MH",
-        category: "Desktop Computers",
-        estimatedValueInr: 7_200_000,
-        emdAmountInr: 144_000,
-        closingAt: "2026-12-30T11:30:00Z",
-        isSampleData: true,
-      },
-      {
-        portalName: "Sample CPPP",
-        bidNumber: "SAMPLE-FEED-2026-102",
-        title: "[SAMPLE DATA] All-in-One PCs and 24-inch Monitors for District Hospitals",
-        buyerName: "Sample Health Systems Corporation",
-        departmentName: "Procurement",
-        stateCode: "KA",
-        category: "All-in-One PC",
-        estimatedValueInr: 11_500_000,
-        emdAmountInr: 230_000,
-        closingAt: "2027-01-04T09:30:00Z",
-        isSampleData: true,
-      },
-    ];
+  async fetchTenders({ apiKey }) {
+    const endpoint = process.env.LICENSED_FEED_ENDPOINT_URL?.trim();
+    const resolvedKey = (apiKey ?? process.env.LICENSED_FEED_API_KEY ?? "").trim();
+    if (!endpoint || !resolvedKey) {
+      throw new Error(
+        "Licensed tender feed credentials (LICENSED_FEED_ENDPOINT_URL and LICENSED_FEED_API_KEY) are not configured."
+      );
+    }
+    const res = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${resolvedKey}`, Accept: "application/json" },
+    });
+    if (!res.ok) {
+      throw new Error(`Licensed feed returned HTTP ${res.status}.`);
+    }
+    const json = (await res.json()) as { tenders?: NormalizedTenderInput[] };
+    return Array.isArray(json.tenders) ? json.tenders : [];
   },
 };
 

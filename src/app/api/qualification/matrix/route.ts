@@ -167,7 +167,7 @@ export async function POST(request: Request) {
       ? (ruleRows as EligibilityRuleRecord[])
       : DEFAULT_ELIGIBILITY_RULES;
 
-  let tenderTitle = parsed.data.tenderTitle ?? "[SAMPLE DATA] YURAPC Tender Qualification";
+  let tenderTitle = parsed.data.tenderTitle ?? "Tender Qualification";
   let tenderCategory = parsed.data.tenderCategory ?? null;
   let closingAt = parsed.data.closingAt ?? null;
   let extractions: ExtractedCitation[] = parsed.data.previewExtractions ?? [];

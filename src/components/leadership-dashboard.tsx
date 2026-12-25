@@ -21,7 +21,7 @@ import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { formatInrExact, formatInrLakhCrore, sanitizeCsvCell } from "@/lib/formatters";
 import {
   canAccessLeadershipDashboard,
-  getInitialLeadershipDashboardPreview,
+  getEmptyLeadershipMetrics,
   type LeadershipMetricsSummary,
 } from "@/lib/leadership";
 
@@ -29,9 +29,7 @@ export function LeadershipDashboard() {
   const { role } = useBidCommandShell();
   const hasAccess = canAccessLeadershipDashboard(role);
 
-  const [metrics, setMetrics] = useState<LeadershipMetricsSummary>(
-    getInitialLeadershipDashboardPreview
-  );
+  const [metrics, setMetrics] = useState<LeadershipMetricsSummary>(getEmptyLeadershipMetrics);
   const [usingFallbackDefaults, setUsingFallbackDefaults] = useState(false);
 
   useEffect(() => {

@@ -8,12 +8,13 @@ import {
   CheckCircle2,
   Clock,
   Database,
+  FileUp,
   Handshake,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   UserCheck,
 } from "lucide-react";
-import { INITIAL_ACTION_CENTER_SAMPLES } from "@/lib/sample-data";
 import {
   formatInrLakhCrore,
   formatIstDateTime,
@@ -23,6 +24,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 
 interface LiveClosingTender {
@@ -33,7 +35,6 @@ interface LiveClosingTender {
   stage: string;
   estimated_value_inr: number | null;
   closing_at: string;
-  is_sample_data: boolean;
 }
 
 interface LiveAlertRow {
@@ -124,15 +125,15 @@ export function ActionCenterDashboard() {
             <Handshake className="h-3.5 w-3.5" />
             <span>SI Partner Isolation Active</span>
           </Badge>
-          <h1 className="text-xl font-bold">Welcome to YURAPC Partner Access</h1>
+          <h1 className="text-xl font-bold">Welcome to YURAPC Partner Portal</h1>
           <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
             For confidentiality and anti-price-coordination compliance (Rule #5), SI Partners see
-            only their own Deal Registrations and OEM Authorisation (MAF) requests — never
-            internal YURAPC bids, other partners&apos; records, or pricing.
+            only their own Deal Registrations and OEM Authorisation (MAF) requests — never internal
+            YURAPC bids, other partners&apos; records, or pricing.
           </p>
           <Link href="/workspace/partner-portal">
             <Button>
-              Open My Partner Portal
+              <span>Open My Partner Portal</span>
               <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>
@@ -159,63 +160,62 @@ export function ActionCenterDashboard() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Red Failed Source Banner across Home */}
+      {/* Red Failed Source Banner */}
       {failedSources.length > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-[var(--status-nogo)] bg-[var(--status-nogo-bg)] px-4 py-3 text-[var(--status-nogo)]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-nogo)]/50 bg-[var(--status-nogo-bg)] px-5 py-3.5 text-[var(--status-nogo)]"
         >
           <div className="flex items-center gap-2.5 text-sm font-bold">
             <ShieldAlert className="h-5 w-5 shrink-0" />
             <span>
-              RED ALERT: {failedSources.map((s) => s.display_name).join(", ")} failed!
+              SOURCE FAILURE ALERT: {failedSources.map((s) => s.display_name).join(", ")} failed!
             </span>
           </div>
           <Link href="/workspace/daily-health">
             <Button size="sm" variant="danger">
-              Open Daily Health Report
+              <span>Inspect Daily Health</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </Link>
         </div>
       )}
 
-      {/* Header & Supabase Setup Card */}
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:flex-row sm:items-center">
+      {/* Executive Command Header */}
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight">Home — Action Center</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight">Home — Bid Command Center</h1>
             <Badge variant="go">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>BidCommand Live • Phases 1–4</span>
+              <span>Production Workspace</span>
             </Badge>
           </div>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Answers at a glance: <strong>What closes soon</strong>,{" "}
+            Real-time operational cockpit for YURAPC: <strong>What closes soon</strong>,{" "}
             <strong>what is blocked</strong>, and <strong>who must act</strong>.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {liveUser && (
             <Button size="sm" variant="secondary" disabled={busy} onClick={runAlertCheck}>
               <RefreshCw className="h-3.5 w-3.5" />
-              <span>Check 7d/3d/24h Alerts</span>
+              <span>Sync 7d/3d/24h Alerts</span>
             </Button>
           )}
-          <div className="flex flex-col items-start gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs sm:items-end">
+          <div className="flex flex-col items-start gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs sm:items-end">
             <div className="flex items-center gap-1.5 font-semibold">
               <Database className="h-3.5 w-3.5 text-[var(--brand-blue)]" />
               <span>
                 {supabaseStatus.configured
-                  ? `Connected: ${supabaseStatus.urlHost}`
-                  : "Supabase Not Linked Yet"}
+                  ? `Supabase: ${supabaseStatus.urlHost}`
+                  : "Database Not Configured"}
               </span>
             </div>
-            <p className="text-[var(--text-secondary)]">
-              {closingTenders.length > 0
-                ? `${closingTenders.length} open tender(s) tracked live`
-                : "Import sample tenders in Intake to populate live cards"}
+            <p className="tabular-nums text-[var(--text-secondary)]">
+              {closingTenders.length} open bid(s) • {blockedItems.length} blocker(s) •{" "}
+              {openAlerts.length} open alert(s)
             </p>
           </div>
         </div>
@@ -224,13 +224,13 @@ export function ActionCenterDashboard() {
       {dbPendingPhases && (
         <PhaseSqlBanner
           phaseLabel="Phases 2–4"
-          description="Phase 1 intake & AI keys are live. Complete the 1-click Phases 2–4 SQL setup in Admin to persist certificates, qualification matrices, bid packs, and rival history."
+          description="Database tables for Certificates, Qualification Matrices, Bid Packs, Rivals, and Contracts are pending one-click setup in Admin."
           onRefresh={loadDashboard}
           refreshLabel="Re-check DB"
         />
       )}
 
-      {/* Three Core Action Center Columns */}
+      {/* Three Core Action Columns */}
       <div className="grid gap-5 lg:grid-cols-3">
         {/* 1. What Closes Soon */}
         <Card>
@@ -240,80 +240,63 @@ export function ActionCenterDashboard() {
                 <Clock className="h-4 w-4 text-[var(--status-nogo)]" />
                 What Closes Soon (IST)
               </span>
-              <Badge variant="nogo">
+              <Badge variant="neutral">
                 <Clock className="h-3 w-3" />
-                <span>24h / 3d / 7d</span>
+                <span className="tabular-nums">{closingTenders.length} Active</span>
               </Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {closingTenders.length > 0
-              ? closingTenders.slice(0, 5).map((t) => {
-                  const urgency = getClosingUrgency(t.closing_at, nowDate);
-                  return (
-                    <div
-                      key={t.id}
-                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge
-                          variant={
-                            urgency.bucket === "under_24h" || urgency.bucket === "expired"
-                              ? "nogo"
-                              : urgency.bucket === "under_3d"
-                              ? "fix"
-                              : "brand"
-                          }
-                        >
-                          <Clock className="h-3 w-3" />
-                          <span>
-                            {urgency.label} • {t.stage}
-                          </span>
-                        </Badge>
-                        <span className="font-mono text-xs font-bold text-[var(--brand-blue)]">
-                          {formatInrLakhCrore(t.estimated_value_inr)}
-                        </span>
-                      </div>
-                      <p className="mt-2 text-sm font-semibold">{t.title}</p>
-                      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                        {t.portal_name} • {t.bid_number}
-                      </p>
-                      <p className="mt-2 font-mono text-[11px]">
-                        Closes: {formatIstDateTime(t.closing_at)}
-                      </p>
-                    </div>
-                  );
-                })
-              : INITIAL_ACTION_CENTER_SAMPLES.closingSoon.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
+            {closingTenders.length > 0 ? (
+              closingTenders.slice(0, 6).map((t) => {
+                const urgency = getClosingUrgency(t.closing_at, nowDate);
+                return (
+                  <Link
+                    key={t.id}
+                    href={`/workspace/qualification?tenderId=${t.id}`}
+                    className="block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 transition-colors hover:border-[var(--brand-blue)]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant="nogo">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge
+                        variant={
+                          urgency.bucket === "under_24h" || urgency.bucket === "expired"
+                            ? "nogo"
+                            : urgency.bucket === "under_3d"
+                            ? "fix"
+                            : "brand"
+                        }
+                      >
                         <Clock className="h-3 w-3" />
-                        <span>{item.statusLabel}</span>
-                      </Badge>
-                      {item.estimatedValueInr !== null && (
-                        <span className="font-mono text-xs font-bold text-[var(--brand-blue)]">
-                          {formatInrLakhCrore(item.estimatedValueInr)}
+                        <span>
+                          {urgency.label} • {t.stage}
                         </span>
-                      )}
+                      </Badge>
+                      <span className="tabular-nums font-mono text-xs font-bold text-[var(--brand-blue)]">
+                        {formatInrLakhCrore(t.estimated_value_inr)}
+                      </span>
                     </div>
-                    <p className="mt-2 text-sm font-semibold">{item.title}</p>
+                    <p className="mt-2 text-sm font-semibold">{t.title}</p>
                     <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                      {item.portalAndRef}
+                      {t.portal_name} • {t.bid_number}
                     </p>
-                    {item.closingAt && (
-                      <p className="mt-2 font-mono text-[11px]">
-                        Closes: {formatIstDateTime(item.closingAt)}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                    <p className="mt-2 tabular-nums font-mono text-[11px] text-[var(--text-secondary)]">
+                      Closes: {formatIstDateTime(t.closing_at)}
+                    </p>
+                  </Link>
+                );
+              })
+            ) : (
+              <EmptyState
+                icon={FileUp}
+                title="No Live Tenders Imported Yet"
+                description="Import your first real GeM, CPPP, or PSU bid via PDF upload, CSV sheet, or forwarded tender alert email."
+                actionLabel="Open Tender Intake"
+                actionHref="/workspace/intake"
+              />
+            )}
             <Link href="/workspace/tenders">
               <Button variant="secondary" size="sm" className="w-full">
-                Open 10-Stage Pipeline
+                <span>Open 10-Stage Pipeline</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </Link>
@@ -328,42 +311,51 @@ export function ActionCenterDashboard() {
                 <ShieldAlert className="h-4 w-4 text-[var(--status-fix)]" />
                 What Is Blocked
               </span>
-              <Badge variant="fix">
+              <Badge variant={blockedItems.length > 0 ? "fix" : "go"}>
                 <AlertTriangle className="h-3 w-3" />
-                <span>FIX Only (Never GO)</span>
+                <span>Rule #4 Guard</span>
               </Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {blockedItems.length > 0
-              ? blockedItems.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={item.href}
-                    className="block rounded-lg border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/50 p-3.5 transition-colors hover:border-[var(--brand-blue)]"
-                  >
-                    <Badge variant="fix">
-                      <AlertTriangle className="h-3 w-3" />
-                      <span>{item.statusLabel}</span>
-                    </Badge>
-                    <p className="mt-2 text-sm font-semibold">{item.title}</p>
-                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{item.detail}</p>
+            {blockedItems.length > 0 ? (
+              blockedItems.map((item) => (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  className="block rounded-xl border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/50 p-3.5 transition-colors hover:border-[var(--brand-blue)]"
+                >
+                  <Badge variant="fix">
+                    <AlertTriangle className="h-3 w-3" />
+                    <span>{item.statusLabel}</span>
+                  </Badge>
+                  <p className="mt-2 text-sm font-semibold">{item.title}</p>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">{item.detail}</p>
+                </Link>
+              ))
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className="rounded-xl border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/40 p-4">
+                  <Badge variant="fix">
+                    <AlertTriangle className="h-3 w-3" />
+                    <span>Compliance Vault Action Needed</span>
+                  </Badge>
+                  <p className="mt-2 text-sm font-semibold">
+                    Verify YURAPC Certificates &amp; MSME Status
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    All 10 listed certifications (ISO 9001/14001/20000-1/27001/45001, BIS, CE, RoHS,
+                    UL, BEE) start UNVERIFIED until uploaded with numbers &amp; expiry dates.
+                  </p>
+                  <Link href="/workspace/catalogue-vault" className="mt-3 inline-block">
+                    <Button size="sm" variant="secondary">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span>Upload Certificates in Vault</span>
+                    </Button>
                   </Link>
-                ))
-              : INITIAL_ACTION_CENTER_SAMPLES.blocked.map((item) => (
-                  <Link
-                    key={item.id}
-                    href="/workspace/catalogue-vault"
-                    className="block rounded-lg border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/50 p-3.5 transition-colors hover:border-[var(--brand-blue)]"
-                  >
-                    <Badge variant="fix">
-                      <AlertTriangle className="h-3 w-3" />
-                      <span>{item.statusLabel}</span>
-                    </Badge>
-                    <p className="mt-2 text-sm font-semibold">{item.title}</p>
-                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{item.portalAndRef}</p>
-                  </Link>
-                ))}
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -383,10 +375,10 @@ export function ActionCenterDashboard() {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {openAlerts.length > 0 ? (
-              openAlerts.slice(0, 4).map((a) => (
+              openAlerts.slice(0, 5).map((a) => (
                 <div
                   key={a.id}
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Badge
@@ -415,35 +407,24 @@ export function ActionCenterDashboard() {
                 </div>
               ))
             ) : (
-              INITIAL_ACTION_CENTER_SAMPLES.ownerActions.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="brand">
-                      <UserCheck className="h-3 w-3" />
-                      <span>Owner: {item.ownerName}</span>
-                    </Badge>
-                    <Badge variant="neutral">
-                      <span>{item.statusLabel}</span>
-                    </Badge>
-                  </div>
-                  <p className="mt-2 text-sm font-semibold">{item.title}</p>
-                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{item.portalAndRef}</p>
-                </div>
-              ))
+              <EmptyState
+                icon={CheckCircle2}
+                title="No Unacknowledged Alerts"
+                description="Closing reminders (7d / 3d / 24h) and failed-source escalations will appear here as soon as live tenders are tracked."
+                actionLabel="View Daily Health Report"
+                actionHref="/workspace/daily-health"
+              />
             )}
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <Link href="/workspace/intake">
                 <Button variant="secondary" size="sm" className="w-full">
-                  Intake Center
+                  <span>Intake Center</span>
                 </Button>
               </Link>
               <Link href="/workspace/daily-health">
                 <Button variant="secondary" size="sm" className="w-full">
-                  Daily Health
+                  <span>Daily Health</span>
                 </Button>
               </Link>
             </div>

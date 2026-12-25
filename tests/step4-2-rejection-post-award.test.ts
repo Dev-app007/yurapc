@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  INITIAL_SAMPLE_POST_AWARD_CONTRACTS,
   evaluatePostAwardContractHealth,
   summarizePostAwardPortfolio,
   validateEmdRefundUpdate,
   validateRejectionRuleApproval,
 } from "../src/lib/post-award-rejections";
+import { TEST_POST_AWARD_CONTRACTS } from "./fixtures/synthetic";
 
 describe("Phase 4 Step 4.2 — Human-Gated Rejection Library & Post-Award/EMD Tracker", () => {
   it("blocks Rejection Library rule patches without a human reviewer or if weakening Rule #4 (FIX)", () => {
@@ -49,7 +49,7 @@ describe("Phase 4 Step 4.2 — Human-Gated Rejection Library & Post-Award/EMD Tr
   });
 
   it("computes exact contract balances, ePBG expiry warnings, penalties, and portfolio totals", () => {
-    const portfolio = summarizePostAwardPortfolio(INITIAL_SAMPLE_POST_AWARD_CONTRACTS);
+    const portfolio = summarizePostAwardPortfolio(TEST_POST_AWARD_CONTRACTS);
     expect(portfolio.totalContracts).toBe(2);
     expect(portfolio.totalContractValueInr).toBe(9250000);
     expect(portfolio.activeEpbgExposureInr).toBe(462500);
@@ -60,7 +60,7 @@ describe("Phase 4 Step 4.2 — Human-Gated Rejection Library & Post-Award/EMD Tr
 
     const expiringHealth = evaluatePostAwardContractHealth(
       {
-        ...INITIAL_SAMPLE_POST_AWARD_CONTRACTS[0],
+        ...TEST_POST_AWARD_CONTRACTS[0],
         epbg_expires_at: "2027-01-10T18:29:59Z",
       },
       new Date("2026-12-25T12:00:00Z")

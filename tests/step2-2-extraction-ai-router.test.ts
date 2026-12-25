@@ -3,12 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ExtractedCitationSchema,
-  SAMPLE_BILINGUAL_TENDER_DOCUMENT,
   detectLanguageHint,
   extractBilingualRequirementsFallback,
   extractDigitalPdfTextPages,
   sanitizeTextForCloudAi,
 } from "../src/lib/extraction";
+import { TEST_BILINGUAL_TENDER_DOCUMENT } from "./fixtures/synthetic";
 import {
   runAiExtractionWithFailover,
   selectActiveEnginesForMode,
@@ -112,7 +112,7 @@ describe("Phase 2 Step 2.2 — Rule #3 Evidence Citations & AI Failover Router",
   it("automatically fails over from 429 rate-limited Gemini -> invalid-quote Groq -> valid OpenRouter", async () => {
     const result = await runAiExtractionWithFailover({
       sourceFileName: "sample.pdf",
-      pages: SAMPLE_BILINGUAL_TENDER_DOCUMENT.pages,
+      pages: TEST_BILINGUAL_TENDER_DOCUMENT.pages,
       ocrToolUsed: "pymupdf_local",
       configs: MOCK_CONFIGS,
       usageMode: "free_relay",
@@ -169,8 +169,8 @@ describe("Phase 2 Step 2.2 — Rule #3 Evidence Citations & AI Failover Router",
 
   it("extracts all 15 bilingual English + Hindi clauses with exact pages and non-empty citations", () => {
     const extracted = extractBilingualRequirementsFallback(
-      SAMPLE_BILINGUAL_TENDER_DOCUMENT.sourceFileName,
-      SAMPLE_BILINGUAL_TENDER_DOCUMENT.pages
+      TEST_BILINGUAL_TENDER_DOCUMENT.sourceFileName,
+      TEST_BILINGUAL_TENDER_DOCUMENT.pages
     );
     const byKey = new Map(extracted.map((item) => [item.field_key, item]));
 

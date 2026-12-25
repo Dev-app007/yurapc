@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  INITIAL_SAMPLE_REJECTION_LIBRARY,
   validateRejectionRuleApproval,
   type RejectionApprovalStatus,
 } from "@/lib/post-award-rejections";
@@ -61,8 +60,7 @@ export async function GET() {
 
   return NextResponse.json({
     needsPhase4Sql,
-    rejections:
-      !needsPhase4Sql && rows && rows.length > 0 ? rows : INITIAL_SAMPLE_REJECTION_LIBRARY,
+    rejections: !needsPhase4Sql && rows ? rows : [],
   });
 }
 

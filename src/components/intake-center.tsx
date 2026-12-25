@@ -14,10 +14,10 @@ import {
   Radio,
   ShieldAlert,
   SlidersHorizontal,
-  Sparkles,
   Upload,
 } from "lucide-react";
 import { computeCorrigendumDiff, type TenderSnapshot } from "@/lib/corrigenda";
+import { downloadCsvFile } from "@/lib/csv-download";
 import { parseAlertEmail, parseTenderCsv } from "@/lib/ingestion";
 import {
   DEFAULT_MATCHING_PROFILE,
@@ -80,52 +80,32 @@ interface LiveCorrigendumRow {
   tenders?: { portal_name: string; bid_number: string; title: string } | null;
 }
 
-const SAMPLE_CSV_WITH_DUPLICATE = [
-  "portal_name,bid_number,title,buyer_name,state,category,estimated_value,emd_amount,closing_date,is_sample",
-  'Sample GeM,SAMPLE-GEM-2026-001,"[SAMPLE DATA] Supply of 80 YD100 Desktops (Tower)",Maharashtra Higher Education Dept,MH,Desktop Computers,48.50 L,97000,30-12-2026 17:00,true',
-  'Sample CPPP,SAMPLE-CPPP-2026-014,"[SAMPLE DATA] YW100 Workstations for Engineering Lab",Sample PSU R&D Centre,KA,Workstations,1.65 Cr,330000,04-01-2027 15:00,true',
-  'Sample GeM,SAMPLE-GEM-2026-099,"[SAMPLE DATA] Annual Supply of Printer Toner and Cartridge",Sample District Office,MH,Consumables,4.20 L,8500,02-01-2027 16:00,true',
-  'Sample GeM,SAMPLE-GEM-2026-001,"[SAMPLE DATA] Duplicate Row Should Be Blocked",Maharashtra Higher Education Dept,MH,Desktop Computers,48.50 L,97000,30-12-2026 17:00,true',
-].join("\n");
-
-const SAMPLE_EMAIL_SUBJECT = "[SAMPLE DATA] Tender Alert: GeM Bid SAMPLE-EMAIL-2026-088";
-const SAMPLE_EMAIL_BODY = `Portal: Sample GeM
-Bid Number: SAMPLE-EMAIL-2026-088
-Title: [SAMPLE DATA] Supply of 60 YA100 All-in-One PCs for District Courts
-Buyer: Sample State Judicial Academy
-State: MH
-Category: All-in-One PC
-Estimated Value: 42.00 L
-EMD: 84,000
-Closing Date: 05-01-2027 17:30`;
-
 export function IntakeCenter() {
   const { role, liveUser } = useBidCommandShell();
-  const [activeTab, setActiveTab] = useState<IntakeTab>("csv");
+  const [activeTab, setActiveTab] = useState<IntakeTab>("pdf");
 
-  const [csvText, setCsvText] = useState(SAMPLE_CSV_WITH_DUPLICATE);
-  const [emailSubject, setEmailSubject] = useState(SAMPLE_EMAIL_SUBJECT);
-  const [emailBody, setEmailBody] = useState(SAMPLE_EMAIL_BODY);
+  const [csvText, setCsvText] = useState("");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
   const [emailBidOverride, setEmailBidOverride] = useState("");
   const [emailClosingOverride, setEmailClosingOverride] = useState("");
 
   const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [pdfPortal, setPdfPortal] = useState("Sample GeM");
-  const [pdfBidNo, setPdfBidNo] = useState("SAMPLE-PDF-2026-051");
-  const [pdfTitle, setPdfTitle] = useState("[SAMPLE DATA] Supply of YM100 24-inch Monitors");
-  const [pdfBuyer, setPdfBuyer] = useState("Sample Municipal Corporation");
-  const [pdfState, setPdfState] = useState("MH");
-  const [pdfValue, setPdfValue] = useState("18.50 L");
-  const [pdfClosing, setPdfClosing] = useState("2027-01-08 17:00");
+  const [pdfPortal, setPdfPortal] = useState("GeM");
+  const [pdfBidNo, setPdfBidNo] = useState("");
+  const [pdfTitle, setPdfTitle] = useState("");
+  const [pdfBuyer, setPdfBuyer] = useState("");
+  const [pdfState, setPdfState] = useState("");
+  const [pdfValue, setPdfValue] = useState("");
+  const [pdfClosing, setPdfClosing] = useState("");
+  const [inspectingPdf, setInspectingPdf] = useState(false);
 
   // Corrigendum form state
   const [corrTenderId, setCorrTenderId] = useState<number | "">("");
-  const [corrNumber, setCorrNumber] = useState("CORR-01");
-  const [corrSummary, setCorrSummary] = useState(
-    "[SAMPLE DATA] Extended closing date by 5 days and revised quantity value."
-  );
-  const [corrClosingIst, setCorrClosingIst] = useState("09-01-2027 17:30");
-  const [corrValue, setCorrValue] = useState("54.00 L");
+  const [corrNumber, setCorrNumber] = useState("");
+  const [corrSummary, setCorrSummary] = useState("");
+  const [corrClosingIst, setCorrClosingIst] = useState("");
+  const [corrValue, setCorrValue] = useState("");
   const [corrTitle, setCorrTitle] = useState("");
 
   // Editable matching profile state
@@ -340,13 +320,43 @@ export function IntakeCenter() {
     loadLiveTenders();
   };
 
+  const handlePdfSelectAndInspect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    setPdfFile(file);
+    if (!file) return;
+    setInspectingPdf(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/intake/pdf/inspect", { method: "POST", body: form });
+      const json = (await res.json().catch(() => null)) as {
+        detectedPortal?: string | null;
+        detectedBidNumber?: string | null;
+        detectedTitle?: string | null;
+        detectedClosingIso?: string | null;
+        detectedValueInr?: number | null;
+      } | null;
+      if (res.ok && json) {
+        if (json.detectedPortal) setPdfPortal(json.detectedPortal);
+        if (json.detectedBidNumber) setPdfBidNo(json.detectedBidNumber);
+        if (json.detectedTitle && !pdfTitle) setPdfTitle(json.detectedTitle);
+        if (json.detectedValueInr && !pdfValue) setPdfValue(String(json.detectedValueInr));
+        if (json.detectedClosingIso && !pdfClosing) {
+          setPdfClosing(json.detectedClosingIso);
+        }
+      }
+    } finally {
+      setInspectingPdf(false);
+    }
+  };
+
   const runFeedSync = async () => {
     setBusy(true);
     setFeedback(null);
     const res = await fetch("/api/intake/feed", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dryRunSample: true }),
+      body: JSON.stringify({}),
     });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
@@ -362,7 +372,7 @@ export function IntakeCenter() {
 
     setFeedback({
       tone: "go",
-      title: `Licensed Feed Dry-Run: ${data.insertedCount} new, ${data.duplicateCount} duplicate(s) skipped`,
+      title: `Licensed Feed Synced: ${data.insertedCount} new, ${data.duplicateCount} duplicate(s) skipped`,
       details: (data.duplicatesSkipped ?? []).map((d: { reason: string }) => d.reason),
     });
     loadLiveTenders();
@@ -472,8 +482,8 @@ export function IntakeCenter() {
           </p>
         </div>
         <Badge variant="gold">
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>Phase 1 • Step 1.3 Live</span>
+          <Radio className="h-3.5 w-3.5" />
+          <span>Phase 1 • Live Intake</span>
         </Badge>
       </div>
 
@@ -586,9 +596,25 @@ export function IntakeCenter() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => setCsvText(SAMPLE_CSV_WITH_DUPLICATE)}
+                  onClick={() =>
+                    downloadCsvFile(
+                      "bidcommand-tender-import-template.csv",
+                      [
+                        "portal_name",
+                        "bid_number",
+                        "title",
+                        "buyer_name",
+                        "state",
+                        "category",
+                        "estimated_value",
+                        "emd_amount",
+                        "closing_date",
+                      ],
+                      []
+                    )
+                  }
                 >
-                  Load [SAMPLE DATA] CSV (Matched + Ignored + Duplicate)
+                  Download Empty CSV Template
                 </Button>
               </div>
 
@@ -596,6 +622,7 @@ export function IntakeCenter() {
                 rows={6}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
+                placeholder="portal_name,bid_number,title,buyer_name,state,category,estimated_value,emd_amount,closing_date"
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 font-mono text-xs"
               />
 
@@ -613,23 +640,11 @@ export function IntakeCenter() {
 
           {activeTab === "email" && (
             <div className="flex flex-col gap-4">
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setEmailSubject(SAMPLE_EMAIL_SUBJECT);
-                    setEmailBody(SAMPLE_EMAIL_BODY);
-                  }}
-                >
-                  Load [SAMPLE DATA] Alert Email
-                </Button>
-              </div>
               <input
                 type="text"
                 value={emailSubject}
                 onChange={(e) => setEmailSubject(e.target.value)}
-                placeholder="Forwarded email subject"
+                placeholder="Forwarded email subject (e.g. GeM Bid Alert: GEM/2026/B/...)"
                 className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
               />
               <textarea
@@ -680,13 +695,20 @@ export function IntakeCenter() {
           {activeTab === "pdf" && (
             <form onSubmit={runPdfImport} className="grid gap-3 sm:grid-cols-2">
               <label className="col-span-full flex flex-col gap-1 text-xs">
-                <span className="font-semibold">Attach Bid PDF (saved to Private Storage)</span>
+                <span className="font-semibold">
+                  Attach Bid PDF (saved to Private Storage &amp; auto-scanned for portal/bid/date)
+                </span>
                 <input
                   type="file"
                   accept="application/pdf,.pdf"
-                  onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
+                  onChange={handlePdfSelectAndInspect}
                   className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 text-xs"
                 />
+                {inspectingPdf && (
+                  <span className="text-[var(--brand-blue)]">
+                    Reading PDF headers via local pypdf worker...
+                  </span>
+                )}
               </label>
               <input
                 type="text"
@@ -761,7 +783,7 @@ export function IntakeCenter() {
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" disabled={busy || !liveUser} onClick={runFeedSync}>
-                  {busy ? "Running..." : "Test Sample Dry-Run Feed"}
+                  {busy ? "Syncing..." : "Sync Configured Feed"}
                 </Button>
                 <Link href="/admin">
                   <Button size="sm" variant="secondary">
@@ -1024,8 +1046,8 @@ export function IntakeCenter() {
             <div className="flex items-center gap-2 p-5 text-sm text-[var(--text-secondary)]">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>
-                No tenders matching this filter yet. Click &ldquo;Import CSV to Supabase&rdquo;
-                above to test matching, exclusions, and deduplication!
+                No tenders imported yet. Upload a bid PDF, import a CSV file, or paste a tender
+                alert email above.
               </span>
             </div>
           ) : (
@@ -1107,7 +1129,14 @@ export function IntakeCenter() {
                       {formatInrLakhCrore(t.estimated_value_inr)}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
-                      {formatIstDateTime(t.closing_at)}
+                      <div>{formatIstDateTime(t.closing_at)}</div>
+                      <Link
+                        href={`/workspace/qualification?tenderId=${t.id}`}
+                        className="mt-1 inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-[var(--brand-blue)] hover:underline"
+                      >
+                        <span>Qualify Bid</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
                     </td>
                   </tr>
                 ))}

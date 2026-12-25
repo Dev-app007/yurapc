@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  INITIAL_SAMPLE_PRICING_SHEET,
   assertPricingDeskAccess,
   computePricingBreakdown,
   validatePricingInputs,
 } from "../src/lib/pricing-desk";
+import { TEST_PRICING_SHEET } from "./fixtures/synthetic";
 import type { UserRole } from "../src/lib/roles";
 
 describe("Phase 3 Step 3.3 — Restricted Pricing Desk (Leadership & Finance ONLY)", () => {
@@ -32,7 +32,7 @@ describe("Phase 3 Step 3.3 — Restricted Pricing Desk (Leadership & Finance ONL
   });
 
   it("computes exact landed cost, 18% GST, realized margin, and RA walk-away floor", () => {
-    const out = computePricingBreakdown(INITIAL_SAMPLE_PRICING_SHEET);
+    const out = computePricingBreakdown(TEST_PRICING_SHEET);
 
     // 31500 + 950 + 1250 + 600 = 34300 landed unit cost
     expect(out.landedCostPerUnitInr).toBe(34300);
@@ -46,7 +46,7 @@ describe("Phase 3 Step 3.3 — Restricted Pricing Desk (Leadership & Finance ONL
 
   it("flags margin floor violations and respects manual override price quotes", () => {
     const thinMargin = computePricingBreakdown({
-      ...INITIAL_SAMPLE_PRICING_SHEET,
+      ...TEST_PRICING_SHEET,
       manualQuotedExGstUnitInr: 35000, // landed cost = 34300 -> 2% margin < 8% floor!
     });
 
@@ -57,15 +57,15 @@ describe("Phase 3 Step 3.3 — Restricted Pricing Desk (Leadership & Finance ONL
 
   it("rejects negative BOM costs, invalid GST rates, and excessive decrements", () => {
     expect(
-      validatePricingInputs({ ...INITIAL_SAMPLE_PRICING_SHEET, baseBomCostInr: -500 }).valid
+      validatePricingInputs({ ...TEST_PRICING_SHEET, baseBomCostInr: -500 }).valid
     ).toBe(false);
     expect(
-      validatePricingInputs({ ...INITIAL_SAMPLE_PRICING_SHEET, gstPercent: 40 }).valid
+      validatePricingInputs({ ...TEST_PRICING_SHEET, gstPercent: 40 }).valid
     ).toBe(false);
     expect(
-      validatePricingInputs({ ...INITIAL_SAMPLE_PRICING_SHEET, raDecrementPercent: 15 }).valid
+      validatePricingInputs({ ...TEST_PRICING_SHEET, raDecrementPercent: 15 }).valid
     ).toBe(false);
-    expect(validatePricingInputs(INITIAL_SAMPLE_PRICING_SHEET).valid).toBe(true);
+    expect(validatePricingInputs(TEST_PRICING_SHEET).valid).toBe(true);
   });
 
   it("enforces Postgres RLS strictly to leadership and finance on both pricing tables", () => {

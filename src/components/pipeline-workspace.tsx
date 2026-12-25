@@ -476,7 +476,7 @@ export function PipelineWorkspace() {
             </Badge>
             <p className="text-sm text-[var(--text-secondary)]">
               No tenders are in Supabase yet. Head to <strong>Intake &amp; Corrigenda</strong> to
-              import the `[SAMPLE DATA]` CSV or Email Alert first.
+              import a CSV batch, PDF tender notice, or forwarded portal alert email.
             </p>
             <Link href="/workspace/intake">
               <Button size="sm">Open Tender Intake</Button>
@@ -570,24 +570,32 @@ export function PipelineWorkspace() {
                             </p>
                           )}
 
-                          <label className="mt-1 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
-                            <span className="text-[11px] text-[var(--text-secondary)]">Move to:</span>
-                            <select
-                              aria-label={`Stage for ${t.bid_number}`}
-                              value={t.stage}
-                              disabled={!canMoveStage || busy}
-                              onChange={(e) =>
-                                commitStageChange(t, e.target.value as PipelineStage)
-                              }
-                              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold"
+                          <div className="mt-1 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                            <Link
+                              href={`/workspace/qualification?tenderId=${t.id}`}
+                              className="font-semibold text-[var(--brand-blue)] hover:underline"
                             >
-                              {PIPELINE_STAGES.map((st) => (
-                                <option key={st} value={st}>
-                                  {st}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                              Qualify →
+                            </Link>
+                            <label className="flex items-center gap-1.5">
+                              <span className="text-[11px] text-[var(--text-secondary)]">Stage:</span>
+                              <select
+                                aria-label={`Stage for ${t.bid_number}`}
+                                value={t.stage}
+                                disabled={!canMoveStage || busy}
+                                onChange={(e) =>
+                                  commitStageChange(t, e.target.value as PipelineStage)
+                                }
+                                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold"
+                              >
+                                {PIPELINE_STAGES.map((st) => (
+                                  <option key={st} value={st}>
+                                    {st}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
                         </div>
                       );
                     })
@@ -661,21 +669,29 @@ export function PipelineWorkspace() {
                         <p className="text-[11px] text-[var(--text-secondary)]">{urgency.label}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <select
-                          aria-label={`Stage for ${t.bid_number}`}
-                          value={t.stage}
-                          disabled={!canMoveStage || busy}
-                          onChange={(e) =>
-                            commitStageChange(t, e.target.value as PipelineStage)
-                          }
-                          className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs font-semibold"
-                        >
-                          {PIPELINE_STAGES.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            aria-label={`Stage for ${t.bid_number}`}
+                            value={t.stage}
+                            disabled={!canMoveStage || busy}
+                            onChange={(e) =>
+                              commitStageChange(t, e.target.value as PipelineStage)
+                            }
+                            className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs font-semibold"
+                          >
+                            {PIPELINE_STAGES.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                          <Link
+                            href={`/workspace/qualification?tenderId=${t.id}`}
+                            className="font-semibold text-[var(--brand-blue)] hover:underline whitespace-nowrap"
+                          >
+                            Qualify →
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );

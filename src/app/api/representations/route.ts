@@ -154,7 +154,7 @@ export async function POST(request: Request) {
 
   // Action = "scan"
   const tenderId = parsed.data.tenderId ?? null;
-  let tenderTitle = parsed.data.tenderTitle ?? "[SAMPLE DATA] YURAPC Tender Notice";
+  let tenderTitle = parsed.data.tenderTitle ?? "Tender Document";
   let portalName = parsed.data.portalName ?? "";
   let bidNumber = parsed.data.bidNumber ?? "";
   let extractions: ExtractedCitation[] = parsed.data.previewExtractions ?? [];

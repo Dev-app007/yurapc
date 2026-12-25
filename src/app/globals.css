@@ -3,41 +3,45 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-canvas: #f5f7fb;
+  --bg-canvas: #f6f8fc;
   --bg-surface: #ffffff;
-  --bg-muted: #eef2f7;
-  --text-primary: #0f172a;
+  --bg-muted: #eef2f8;
+  --text-primary: #0b1220;
   --text-secondary: #475569;
-  --border-subtle: #dbe3ee;
-  --brand-blue: #1e56a0;
-  --brand-blue-hover: #174480;
-  --brand-gold: #b88400;
-  --brand-gold-bg: #fef7dc;
-  --status-go: #146c43;
-  --status-go-bg: #e7f6ee;
-  --status-fix: #9a5b00;
-  --status-fix-bg: #fff5db;
-  --status-nogo: #b42318;
-  --status-nogo-bg: #feeceb;
+  --border-subtle: #e2e8f0;
+  --brand-blue: #1d4ed8;
+  --brand-blue-hover: #1e40af;
+  --brand-gold: #a16207;
+  --brand-gold-bg: #fef9c3;
+  --status-go: #15803d;
+  --status-go-bg: #ecfdf3;
+  --status-fix: #b45309;
+  --status-fix-bg: #fffbeb;
+  --status-nogo: #b91c1c;
+  --status-nogo-bg: #fef2f2;
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.03);
+  --shadow-elevated: 0 10px 25px -5px rgb(15 23 42 / 0.08), 0 4px 10px -4px rgb(15 23 42 / 0.04);
 }
 
 .dark {
-  --bg-canvas: #090e17;
-  --bg-surface: #111827;
-  --bg-muted: #1b2436;
+  --bg-canvas: #060a13;
+  --bg-surface: #0d1424;
+  --bg-muted: #152036;
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
-  --border-subtle: #27344a;
-  --brand-blue: #4c8df6;
-  --brand-blue-hover: #3b7be5;
-  --brand-gold: #f5c518;
-  --brand-gold-bg: #2a2208;
+  --border-subtle: #1e293b;
+  --brand-blue: #3b82f6;
+  --brand-blue-hover: #60a5fa;
+  --brand-gold: #fbbf24;
+  --brand-gold-bg: #271f07;
   --status-go: #4ade80;
-  --status-go-bg: #0f291e;
-  --status-fix: #facc15;
-  --status-fix-bg: #2c2208;
+  --status-go-bg: #0c261b;
+  --status-fix: #fbbf24;
+  --status-fix-bg: #291e07;
   --status-nogo: #f87171;
-  --status-nogo-bg: #2e1215;
+  --status-nogo-bg: #2c1215;
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.35), inset 0 1px 0 0 rgb(255 255 255 / 0.03);
+  --shadow-elevated: 0 16px 32px -8px rgb(0 0 0 / 0.6), inset 0 1px 0 0 rgb(255 255 255 / 0.04);
 }
 
 @theme inline {
@@ -51,4 +55,10 @@ body {
   background: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

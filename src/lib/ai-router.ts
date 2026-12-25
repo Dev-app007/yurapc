@@ -9,6 +9,133 @@ import {
 
 export type AiUsageMode = "free_relay" | "smart_hybrid" | "best_result_everywhere";
 
+export interface AiEngineRecord {
+  id: number;
+  engineKey: string;
+  displayName: string;
+  category: "llm" | "ocr";
+  costTier: "free" | "paid";
+  isEnabled: boolean;
+  priorityOrder: number;
+  usageMode?: AiUsageMode;
+  secretConfigured?: boolean;
+  status: "ready" | "cooldown" | "disabled";
+  note: string;
+}
+
+export const DEFAULT_AI_ENGINES: AiEngineRecord[] = [
+  {
+    id: 1,
+    engineKey: "gemini_free",
+    displayName: "Google Gemini (Free Tier)",
+    category: "llm",
+    costTier: "free",
+    isEnabled: true,
+    priorityOrder: 1,
+    status: "ready",
+    note: "Free Relay #1 — Primary long-context tender PDF reader & scanned PDF multimodal OCR.",
+  },
+  {
+    id: 2,
+    engineKey: "groq_free",
+    displayName: "Groq (Free Tier)",
+    category: "llm",
+    costTier: "free",
+    isEnabled: true,
+    priorityOrder: 2,
+    status: "ready",
+    note: "Free Relay #2 — Fast automatic failover when Gemini free limits hit.",
+  },
+  {
+    id: 3,
+    engineKey: "openrouter_free",
+    displayName: "OpenRouter (:free Models)",
+    category: "llm",
+    costTier: "free",
+    isEnabled: true,
+    priorityOrder: 3,
+    status: "ready",
+    note: "Free Relay #3 — Backup across open-weight :free models.",
+  },
+  {
+    id: 4,
+    engineKey: "ollama_local",
+    displayName: "Local Ollama (On-Mac Private)",
+    category: "llm",
+    costTier: "free",
+    isEnabled: false,
+    priorityOrder: 4,
+    status: "disabled",
+    note: "Optional ₹0 local fallback when Ollama app is running on this Mac.",
+  },
+  {
+    id: 5,
+    engineKey: "anthropic_paid",
+    displayName: "Anthropic Claude (Paid Best-Result)",
+    category: "llm",
+    costTier: "paid",
+    isEnabled: false,
+    priorityOrder: 10,
+    status: "disabled",
+    note: "Switched OFF in $0 free mode. Activate anytime for dense ATC & legal drafts.",
+  },
+  {
+    id: 6,
+    engineKey: "openai_paid",
+    displayName: "OpenAI GPT (Paid Best-Result)",
+    category: "llm",
+    costTier: "paid",
+    isEnabled: false,
+    priorityOrder: 11,
+    status: "disabled",
+    note: "Switched OFF in $0 free mode.",
+  },
+  {
+    id: 7,
+    engineKey: "pymupdf_local",
+    displayName: "Direct Digital PDF Reader (pypdf)",
+    category: "ocr",
+    costTier: "free",
+    isEnabled: true,
+    priorityOrder: 1,
+    status: "ready",
+    note: "Free OCR #1 — Extracts selectable Hindi & English PDF text locally.",
+  },
+  {
+    id: 8,
+    engineKey: "docling_paddleocr",
+    displayName: "Docling + PaddleOCR (Hindi + English)",
+    category: "ocr",
+    costTier: "free",
+    isEnabled: true,
+    priorityOrder: 2,
+    status: "ready",
+    note: "Free OCR #2 — Optional open-source table & scan OCR binary.",
+  },
+  {
+    id: 9,
+    engineKey: "surya_ocr",
+    displayName: "Surya OCR (Devanagari Fallback)",
+    category: "ocr",
+    costTier: "free",
+    isEnabled: true,
+    priorityOrder: 3,
+    status: "ready",
+    note: "Free OCR #3 — Optional Devanagari scan fallback.",
+  },
+  {
+    id: 10,
+    engineKey: "azure_doc_intel",
+    displayName: "Azure Document Intelligence (Paid)",
+    category: "ocr",
+    costTier: "paid",
+    isEnabled: false,
+    priorityOrder: 10,
+    status: "disabled",
+    note: "Switched OFF in $0 free mode.",
+  },
+];
+
 export interface AiEngineConfigRow {
   engine_key: string;
   display_name: string;

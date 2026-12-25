@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Archive,
   CheckCircle2,
@@ -18,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   scanTechnicalPackForPriceLeaks,
   type BidApprovalsState,
@@ -52,11 +54,15 @@ interface AnnexureDoc {
 export function BidPrepWorkspace() {
   const { role } = useBidCommandShell();
   const isInternal = ALL_INTERNAL_ROLES.includes(role);
+  const searchParams = useSearchParams();
+  const initialQueryTenderId = Number(searchParams.get("tenderId") || "");
 
   const [needsPhase3Sql, setNeedsPhase3Sql] = useState(false);
   const [tenders, setTenders] = useState<TenderOption[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
-  const [selectedTenderId, setSelectedTenderId] = useState<number | "">("");
+  const [selectedTenderId, setSelectedTenderId] = useState<number | "">(
+    Number.isFinite(initialQueryTenderId) && initialQueryTenderId > 0 ? initialQueryTenderId : ""
+  );
 
   const [packetMode, setPacketMode] = useState<PacketMode>("two_packet");
   const [matchedModelCode, setMatchedModelCode] = useState("YD100-TWR-INTEL");
@@ -164,10 +170,10 @@ export function BidPrepWorkspace() {
         body: JSON.stringify({
           action,
           tenderId: selectedTender?.id ?? null,
-          tenderTitle: selectedTender?.title ?? "[SAMPLE DATA] YURAPC Tender",
+          tenderTitle: selectedTender?.title ?? "YURAPC Tender",
           portalName: selectedTender?.portal_name ?? "GeM",
-          bidNumber: selectedTender?.bid_number ?? "SAMPLE-BID",
-          buyerName: selectedTender?.buyer_name ?? "Govt Buyer",
+          bidNumber: selectedTender?.bid_number ?? "UNSPECIFIED-BID",
+          buyerName: selectedTender?.buyer_name ?? "Government Buyer",
           packetMode,
           matchedModelCode,
           checklist: extra?.checklistOverride ?? checklist,
@@ -198,27 +204,6 @@ export function BidPrepWorkspace() {
     }
   };
 
-  const handleToggleSamplePriceLeak = () => {
-    const hasSampleLeak = checklist.some((item) => item.id === "sample-price-leak");
-    const nextChecklist = hasSampleLeak
-      ? checklist.filter((item) => item.id !== "sample-price-leak")
-      : [
-          ...checklist,
-          {
-            id: "sample-price-leak",
-            title: "[SAMPLE DATA] Accidentally Attached Quoted Unit Price Sheet",
-            packetType: "technical" as const,
-            ownerRole: "Bid Executive",
-            status: "READY" as const,
-            attachmentName: "Quoted-BOQ-Rates.xlsx",
-            documentText:
-              "[SAMPLE DATA] Unit Price ₹44,850 incl GST per YD100 Desktop. Total Bid Value INR 53.82 Lakh.",
-          },
-        ];
-    setChecklist(nextChecklist);
-    saveWorkspace("save", { checklistOverride: nextChecklist });
-  };
-
   const handleExportZip = async (packType: "technical" | "combined") => {
     setErrorBanner(null);
     setStatusMessage(null);
@@ -230,8 +215,8 @@ export function BidPrepWorkspace() {
         body: JSON.stringify({
           tenderId: selectedTender?.id ?? null,
           portalName: selectedTender?.portal_name ?? "GeM",
-          bidNumber: selectedTender?.bid_number ?? "SAMPLE-BID",
-          tenderTitle: selectedTender?.title ?? "[SAMPLE DATA] YURAPC Bid Pack",
+          bidNumber: selectedTender?.bid_number ?? "UNSPECIFIED-BID",
+          tenderTitle: selectedTender?.title ?? "YURAPC Bid Pack",
           buyerName: selectedTender?.buyer_name ?? "Government Buyer",
           packetMode,
           packType,
@@ -374,11 +359,10 @@ export function BidPrepWorkspace() {
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
               >
                 {tenders.length === 0 && (
-                  <option value="">[SAMPLE DATA] Default Bid Workspace</option>
+                  <option value="">No live tenders imported yet</option>
                 )}
                 {tenders.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.is_sample_data ? "[SAMPLE DATA] " : ""}
                     {t.portal_name} • {t.bid_number} — {t.title}
                   </option>
                 ))}
@@ -434,13 +418,6 @@ export function BidPrepWorkspace() {
                 )}
                 <span>{liveLeakScan.summary}</span>
               </div>
-              <Button size="sm" variant="secondary" onClick={handleToggleSamplePriceLeak}>
-                <span>
-                  {checklist.some((i) => i.id === "sample-price-leak")
-                    ? "Remove Sample Leak File"
-                    : "Simulate Price Leak in Technical Pack"}
-                </span>
-              </Button>
             </div>
 
             {liveLeakScan.findings.length > 0 && (
@@ -474,6 +451,15 @@ export function BidPrepWorkspace() {
             </Button>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
+            {checklist.length === 0 && (
+              <EmptyState
+                icon={ClipboardCheck}
+                title="Select or Import a Tender First"
+                description="Import a real bid in Tender Intake, then choose it above to auto-generate YURAPC's Bid Checklist, Annexures, and Two-Packet ZIP Pack."
+                actionLabel="Open Tender Intake"
+                actionHref="/workspace/intake"
+              />
+            )}
             {checklist.map((item) => (
               <div
                 key={item.id}

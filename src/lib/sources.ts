@@ -118,6 +118,90 @@ export type PipelineStage = (typeof PIPELINE_STAGES)[number];
  * Validate pipeline stage transitions.
  * Enforces Phase 1 Rule: Moving a tender to `Skipped` strictly requires a written reason.
  */
+export interface AuditLogEntry {
+  id: number;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  createdAt: string;
+}
+
+export const DEFAULT_TENDER_SOURCES: TenderSourceRecord[] = [
+  {
+    id: 1,
+    sourceKey: "csv_upload",
+    displayName: "Manual CSV Upload",
+    sourceType: "csv_upload",
+    isEnabled: true,
+    description: "Import tender spreadsheets exported from authorised portals.",
+    legalApprovedBy: null,
+    legalApprovedAt: null,
+    legalNotes: null,
+    lastRunAt: null,
+    lastHealthStatus: "idle",
+    lastErrorMessage: null,
+  },
+  {
+    id: 2,
+    sourceKey: "pdf_upload",
+    displayName: "Direct PDF Bid Upload",
+    sourceType: "pdf_upload",
+    isEnabled: true,
+    description: "Upload bid PDFs, BOQs, ATCs, and corrigenda directly for extraction.",
+    legalApprovedBy: null,
+    legalApprovedAt: null,
+    legalNotes: null,
+    lastRunAt: null,
+    lastHealthStatus: "idle",
+    lastErrorMessage: null,
+  },
+  {
+    id: 3,
+    sourceKey: "alert_email",
+    displayName: "Forwarded Alert Emails",
+    sourceType: "alert_email",
+    isEnabled: true,
+    description: "Parse tender alert emails forwarded by YURAPC staff into BidCommand.",
+    legalApprovedBy: null,
+    legalApprovedAt: null,
+    legalNotes: null,
+    lastRunAt: null,
+    lastHealthStatus: "idle",
+    lastErrorMessage: null,
+  },
+  {
+    id: 4,
+    sourceKey: "licensed_feed",
+    displayName: "Licensed Tender Feed Connector",
+    sourceType: "licensed_feed",
+    isEnabled: false,
+    description: "Adapter ready for a commercial tender feed endpoint & API key.",
+    legalApprovedBy: null,
+    legalApprovedAt: null,
+    legalNotes: null,
+    lastRunAt: null,
+    lastHealthStatus: "disabled",
+    lastErrorMessage: null,
+  },
+  {
+    id: 5,
+    sourceKey: "approved_public_page",
+    displayName: "Lawyer-Approved Public Notice Pages",
+    sourceType: "approved_public_page",
+    isEnabled: false,
+    description: "Locked OFF by default. Requires lawyer name and approval date before enabling.",
+    legalApprovedBy: null,
+    legalApprovedAt: null,
+    legalNotes: "Awaiting written legal sign-off.",
+    lastRunAt: null,
+    lastHealthStatus: "disabled",
+    lastErrorMessage: null,
+  },
+];
+
 export function validateStageTransition(
   nextStage: PipelineStage,
   skipReason?: string | null

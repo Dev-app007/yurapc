@@ -104,7 +104,7 @@ export function DailyHealthReportView() {
     if (res.ok) {
       setBannerMsg(
         action === "simulate"
-          ? "[SAMPLE TEST] Simulated a failed source so you can verify the Red Alert banner."
+          ? "Test source failure triggered so you can verify the Red Alert banner."
           : "Cleared test source failure — source marked Healthy again."
       );
       loadAll();

@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs",
+        "rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] transition-colors",
         className
       )}
       {...props}
@@ -22,7 +22,10 @@ export function CardHeader({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex flex-col gap-1 border-b border-[var(--border-subtle)] px-5 py-4", className)}
+      className={cn(
+        "flex flex-col gap-1 border-b border-[var(--border-subtle)] px-5 py-3.5",
+        className
+      )}
       {...props}
     />
   );
@@ -34,7 +37,10 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={cn("text-base font-semibold tracking-tight text-[var(--text-primary)]", className)}
+      className={cn(
+        "text-[15px] font-semibold tracking-tight text-[var(--text-primary)]",
+        className
+      )}
       {...props}
     />
   );

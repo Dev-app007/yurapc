@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Bell,
@@ -21,7 +22,6 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Upload,
   XCircle,
 } from "lucide-react";
@@ -80,9 +80,13 @@ export function QualificationWorkbench() {
   const { role } = useBidCommandShell();
   const isInternal = ALL_INTERNAL_ROLES.includes(role);
   const canEdit = role !== "finance" && isInternal;
+  const searchParams = useSearchParams();
+  const initialQueryTenderId = Number(searchParams.get("tenderId") || "");
 
   const [tenders, setTenders] = useState<TenderSummaryRow[]>([]);
-  const [selectedTenderId, setSelectedTenderId] = useState<number | "">("");
+  const [selectedTenderId, setSelectedTenderId] = useState<number | "">(
+    Number.isFinite(initialQueryTenderId) && initialQueryTenderId > 0 ? initialQueryTenderId : ""
+  );
   const [extractions, setExtractions] = useState<ExtractionRow[]>([]);
   const [aiLogs, setAiLogs] = useState<Array<Record<string, unknown>>>([]);
   const [latestAttempts, setLatestAttempts] = useState<AttemptTraceItem[]>([]);
@@ -92,9 +96,9 @@ export function QualificationWorkbench() {
   });
   const [needsPhase2Sql, setNeedsPhase2Sql] = useState(false);
 
-  const [inputMode, setInputMode] = useState<"sample" | "pdf" | "text">("sample");
+  const [inputMode, setInputMode] = useState<"pdf" | "stored" | "text">("pdf");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [pastedDocName, setPastedDocName] = useState("manual-bid-extract.pdf");
+  const [pastedDocName, setPastedDocName] = useState("");
   const [pastedText, setPastedText] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
   const [onlyUnverified, setOnlyUnverified] = useState(false);
@@ -201,7 +205,7 @@ export function QualificationWorkbench() {
         body: JSON.stringify({
           action: "scan",
           tenderId: selectedTenderId || null,
-          tenderTitle: selectedTender?.title ?? "[SAMPLE DATA] YURAPC Tender Qualification",
+          tenderTitle: selectedTender?.title ?? "Tender Document Qualification",
           portalName: selectedTender?.portal_name ?? "",
           bidNumber: selectedTender?.bid_number ?? "",
           additionalText: extraAtcCheck,
@@ -343,7 +347,7 @@ export function QualificationWorkbench() {
         body: JSON.stringify({
           action: "evaluate",
           tenderId: selectedTenderId || null,
-          tenderTitle: selectedTender?.title ?? "[SAMPLE DATA] YD100 Desktop Tender Qualification",
+          tenderTitle: selectedTender?.title ?? "Tender Qualification",
           tenderCategory: selectedTender?.category ?? "Desktop Computers",
           closingAt: selectedTender?.closing_at ?? null,
           previewExtractions: sourceRows.map((row) => ({
@@ -405,12 +409,17 @@ export function QualificationWorkbench() {
           }),
         });
       } else {
+        if (!selectedTenderId) {
+          setErrorBanner("Select a tender linked to an uploaded PDF first, or switch to Upload PDF.");
+          setRunning(false);
+          return;
+        }
         res = await fetch("/api/extractions/run", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            tenderId: selectedTenderId || null,
-            mode: "sample_bilingual",
+            tenderId: Number(selectedTenderId),
+            mode: "stored_document",
           }),
         });
       }
@@ -588,6 +597,30 @@ export function QualificationWorkbench() {
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>Rule #3 Strict Citations</span>
           </Badge>
+          <Link
+            href={
+              selectedTenderId
+                ? `/workspace/bid-prep?tenderId=${selectedTenderId}`
+                : "/workspace/bid-prep"
+            }
+          >
+            <Button size="sm" variant="secondary">
+              Open Bid Prep →
+            </Button>
+          </Link>
+          {(role === "leadership" || role === "finance" || role === "admin") && (
+            <Link
+              href={
+                selectedTenderId
+                  ? `/workspace/pricing?tenderId=${selectedTenderId}`
+                  : "/workspace/pricing"
+              }
+            >
+              <Button size="sm" variant="ghost">
+                Pricing Desk →
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -636,10 +669,9 @@ export function QualificationWorkbench() {
                 }
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
               >
-                <option value="">-- Preview Without Linking to Tender --</option>
+                <option value="">-- Select an Imported Tender (or Upload PDF below) --</option>
                 {tenders.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.is_sample_data ? "[SAMPLE DATA] " : ""}
                     {t.portal_name} • {t.bid_number} — {t.title}
                   </option>
                 ))}
@@ -653,19 +685,19 @@ export function QualificationWorkbench() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
-                  variant={inputMode === "sample" ? "primary" : "secondary"}
-                  onClick={() => setInputMode("sample")}
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>[SAMPLE] Bilingual Bid</span>
-                </Button>
-                <Button
-                  size="sm"
                   variant={inputMode === "pdf" ? "primary" : "secondary"}
                   onClick={() => setInputMode("pdf")}
                 >
                   <Upload className="h-3.5 w-3.5" />
                   <span>Upload PDF</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant={inputMode === "stored" ? "primary" : "secondary"}
+                  onClick={() => setInputMode("stored")}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  <span>Stored Tender PDF</span>
                 </Button>
                 <Button
                   size="sm"
@@ -679,12 +711,9 @@ export function QualificationWorkbench() {
             </div>
           </div>
 
-          {inputMode === "sample" && (
-            <div className="rounded-lg border border-[var(--brand-gold)]/40 bg-[var(--brand-gold-bg)] p-3 text-xs text-[var(--text-secondary)]">
-              <strong className="text-[var(--text-primary)]">[SAMPLE DATA] 3-Page Bilingual GeM Bid Test:</strong>{" "}
-              Contains English &amp; Hindi Devanagari clauses for YD100 Quantity (120 Nos), Turnover
-              (₹1.50 Cr), EMD Exemption, 5% ePBG, Make in India Class-I (50%), MAF, Certificates,
-              45-Day Delivery, Reverse Auction, and a possibly restrictive local-office ATC clause.
+          {inputMode === "stored" && (
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs text-[var(--text-secondary)]">
+              Reads the latest bid PDF already uploaded for the selected tender from private Supabase Storage and extracts cited requirements via OCR + Free AI.
             </div>
           )}
 

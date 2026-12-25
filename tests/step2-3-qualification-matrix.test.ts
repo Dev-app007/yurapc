@@ -1,10 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  SAMPLE_BILINGUAL_TENDER_DOCUMENT,
-  extractBilingualRequirementsFallback,
-} from "../src/lib/extraction";
+import { extractBilingualRequirementsFallback } from "../src/lib/extraction";
+import { TEST_BILINGUAL_TENDER_DOCUMENT } from "./fixtures/synthetic";
 import {
   DEFAULT_ELIGIBILITY_RULES,
   evaluateQualificationMatrix,
@@ -21,8 +19,8 @@ import {
 
 describe("Phase 2 Step 2.3 — Qualification Matrix, Model Matcher & Editable Rules", () => {
   const sampleExtractions = extractBilingualRequirementsFallback(
-    SAMPLE_BILINGUAL_TENDER_DOCUMENT.sourceFileName,
-    SAMPLE_BILINGUAL_TENDER_DOCUMENT.pages
+    TEST_BILINGUAL_TENDER_DOCUMENT.sourceFileName,
+    TEST_BILINGUAL_TENDER_DOCUMENT.pages
   );
 
   it("matches specific YURAPC models accurately across Tower/Tiny, Intel/AMD, Workstation, AiO, Monitor, and Tablet", () => {

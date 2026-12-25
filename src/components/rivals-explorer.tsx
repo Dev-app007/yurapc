@@ -19,9 +19,9 @@ import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
 import {
-  INITIAL_SAMPLE_PUBLISHED_RESULTS,
   aggregateRivalProfiles,
   type PublishedResultRecord,
   type RivalProfileSummary,
@@ -34,24 +34,22 @@ export function RivalsExplorer() {
   const canImport = ["admin", "leadership", "bid_manager", "bid_executive"].includes(role);
 
   const [needsPhase4Sql, setNeedsPhase4Sql] = useState(false);
-  const [results, setResults] = useState<PublishedResultRecord[]>(INITIAL_SAMPLE_PUBLISHED_RESULTS);
+  const [results, setResults] = useState<PublishedResultRecord[]>([]);
   const [searchFilter, setSearchFilter] = useState("");
   const [stateFilter, setStateFilter] = useState("ALL");
 
   const [importMode, setImportMode] = useState<"single" | "csv">("single");
-  const [csvText, setCsvText] = useState(
-    "portal_name,bid_number,tender_title,buyer_name,state_code,model_family,bidder_name,technical_qualified,rank_position,unit_price,l1_price,won_contract,rejection_reason,result_date\nGeM,SAMPLE-RES-2026-04,[SAMPLE DATA] ITI Lab Desktops,[SAMPLE DATA] Training Dept,KA,YD100 Desktop,[SAMPLE DATA] Rival OEM Alpha,yes,2,46900,45500,no,,2026-12-10"
-  );
+  const [csvText, setCsvText] = useState("");
   const [portalName, setPortalName] = useState("GeM");
-  const [bidNumber, setBidNumber] = useState("SAMPLE-RES-2026-05");
-  const [tenderTitle, setTenderTitle] = useState("[SAMPLE DATA] University Desktop Lot");
-  const [buyerName, setBuyerName] = useState("[SAMPLE DATA] State University");
-  const [stateCode, setStateCode] = useState("MH");
+  const [bidNumber, setBidNumber] = useState("");
+  const [tenderTitle, setTenderTitle] = useState("");
+  const [buyerName, setBuyerName] = useState("");
+  const [stateCode, setStateCode] = useState("");
   const [modelFamily, setModelFamily] = useState("YD100 Desktop");
-  const [bidderName, setBidderName] = useState("[SAMPLE DATA] Rival OEM Beta");
+  const [bidderName, setBidderName] = useState("");
   const [technicalQualified, setTechnicalQualified] = useState(true);
-  const [unitPrice, setUnitPrice] = useState("46200");
-  const [l1Price, setL1Price] = useState("44800");
+  const [unitPrice, setUnitPrice] = useState("");
+  const [l1Price, setL1Price] = useState("");
   const [wonContract, setWonContract] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
 
@@ -64,7 +62,7 @@ export function RivalsExplorer() {
     const json = await res.json().catch(() => null);
     if (!res.ok || !json) return;
     setNeedsPhase4Sql(Boolean(json.needsPhase4Sql));
-    setResults((json.results ?? INITIAL_SAMPLE_PUBLISHED_RESULTS) as PublishedResultRecord[]);
+    setResults((json.results ?? []) as PublishedResultRecord[]);
   }, []);
 
   useEffect(() => {
@@ -75,7 +73,7 @@ export function RivalsExplorer() {
       .then((json) => {
         if (cancelled || !json) return;
         setNeedsPhase4Sql(Boolean(json.needsPhase4Sql));
-        setResults((json.results ?? INITIAL_SAMPLE_PUBLISHED_RESULTS) as PublishedResultRecord[]);
+        setResults((json.results ?? []) as PublishedResultRecord[]);
       })
       .catch(() => {});
     return () => {
@@ -228,7 +226,7 @@ export function RivalsExplorer() {
       {needsPhase4Sql && (
         <PhaseSqlBanner
           phaseLabel="Phase 4"
-          description="Showing [SAMPLE DATA] rival benchmarks in preview mode. Complete Phases 2–4 SQL setup in Admin to store published outcomes permanently."
+          description="Phases 2–4 tables are not initialized in Supabase yet. Complete setup in Admin to persist published tender outcomes and compute live rival win rates."
         />
       )}
 
@@ -308,6 +306,17 @@ export function RivalsExplorer() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
+              {rivalProfiles.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-6">
+                    <EmptyState
+                      icon={Trophy}
+                      title="No Published Rival Results Imported Yet"
+                      description="Import published GeM or CPPP bid results below (single outcome or CSV export) to measure competitor technical pass rates, win rates, and L1 pricing gaps."
+                    />
+                  </td>
+                </tr>
+              )}
               {rivalProfiles.map((profile) => (
                 <tr key={profile.bidderName} className="align-top hover:bg-[var(--bg-muted)]/30">
                   <td className="px-4 py-3">
@@ -386,12 +395,28 @@ export function RivalsExplorer() {
           <CardContent>
             <form onSubmit={handleImport} className="flex flex-col gap-3">
               {importMode === "csv" ? (
-                <textarea
-                  rows={4}
-                  value={csvText}
-                  onChange={(e) => setCsvText(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 font-mono text-xs"
-                />
+                <div className="flex flex-col gap-2">
+                  <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-muted)]">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Choose Published Results .csv File</span>
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (file) setCsvText(await file.text());
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={csvText}
+                    onChange={(e) => setCsvText(e.target.value)}
+                    placeholder="portal_name,bid_number,tender_title,buyer_name,state_code,model_family,bidder_name,technical_qualified,rank_position,unit_price,l1_price,won_contract,rejection_reason,result_date"
+                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 font-mono text-xs"
+                  />
+                </div>
               ) : (
                 <div className="grid gap-3 md:grid-cols-4">
                   <input

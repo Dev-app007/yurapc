@@ -337,7 +337,7 @@ export function AppShell({
     >
       <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
         {/* Desktop Left Navigation */}
-        <aside className="hidden w-68 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:flex">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:flex">
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
             <Link href="/" className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-[#e5a910] bg-[#0f172a] text-sm font-extrabold tracking-tight">
@@ -427,7 +427,7 @@ export function AppShell({
               ) : (
                 <Badge variant="fix">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  <span>[SAMPLE PREVIEW MODE]</span>
+                  <span>Local Workspace Mode</span>
                 </Badge>
               )}
 

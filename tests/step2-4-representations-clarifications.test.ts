@@ -1,10 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  SAMPLE_BILINGUAL_TENDER_DOCUMENT,
-  extractBilingualRequirementsFallback,
-} from "../src/lib/extraction";
+import { extractBilingualRequirementsFallback } from "../src/lib/extraction";
+import { TEST_BILINGUAL_TENDER_DOCUMENT } from "./fixtures/synthetic";
 import {
   canTransitionRepresentationStatus,
   evaluateClarificationUrgency,
@@ -14,8 +12,8 @@ import {
 describe("Phase 2 Step 2.4 — Restrictive Clause Drafter & Urgent Clarifications", () => {
   it("flags restrictive local office, state registration, and brand-specific clauses as DRAFT awaiting human review", () => {
     const sampleExtracts = extractBilingualRequirementsFallback(
-      SAMPLE_BILINGUAL_TENDER_DOCUMENT.sourceFileName,
-      SAMPLE_BILINGUAL_TENDER_DOCUMENT.pages
+      TEST_BILINGUAL_TENDER_DOCUMENT.sourceFileName,
+      TEST_BILINGUAL_TENDER_DOCUMENT.pages
     );
 
     const detected = scanAndDraftRestrictiveClauses({

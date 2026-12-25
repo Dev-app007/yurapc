@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { parseIstDateTimeToIso } from "@/lib/ingestion";
 import {
-  INITIAL_SAMPLE_PARTNERS,
-  INITIAL_SAMPLE_SI_DEALS,
   filterAndSanitizeDealsForCaller,
   generatePartnerMafDocument,
   validatePartnerDealSubmission,
@@ -95,14 +93,12 @@ export async function GET() {
       : null;
 
   const partnersList: SiPartnerRecord[] =
-    !needsPhase3Sql && partnerRows && partnerRows.length > 0
-      ? (partnerRows as SiPartnerRecord[])
-      : INITIAL_SAMPLE_PARTNERS;
+    !needsPhase3Sql && partnerRows ? (partnerRows as SiPartnerRecord[]) : [];
 
   const partnerMap = new Map(partnersList.map((p) => [p.id, p.company_name]));
 
   const baseDeals: SiDealRegistrationRecord[] = needsPhase3Sql
-    ? INITIAL_SAMPLE_SI_DEALS
+    ? []
     : (rawDeals ?? []).map((row) => ({
         id: Number(row.id),
         partner_id: Number(row.partner_id),
@@ -168,6 +164,49 @@ export async function POST(request: Request) {
   }
 
   const action = String(body.action ?? "register_deal");
+
+  if (action === "create_partner") {
+    if (!["admin", "bid_manager", "leadership"].includes(auth.profile.role)) {
+      return NextResponse.json(
+        { error: "Access Blocked: Only YURAPC Admin, Bid Manager, or Leadership can onboard SI Partners." },
+        { status: 403 }
+      );
+    }
+    const companyName = String(body.companyName ?? "").trim();
+    const gstin = String(body.gstin ?? "").trim().toUpperCase() || null;
+    const city = String(body.city ?? "").trim() || null;
+    const stateCode = String(body.stateCode ?? "").trim().toUpperCase() || null;
+    if (companyName.length < 3) {
+      return NextResponse.json(
+        { error: "SI Partner company name is required (at least 3 characters)." },
+        { status: 400 }
+      );
+    }
+    const { data: createdPartner, error: pErr } = await admin
+      .from("si_partners")
+      .insert({
+        company_name: companyName,
+        gstin,
+        city,
+        state_code: stateCode,
+        status: "active",
+      })
+      .select("*")
+      .single();
+
+    if (pErr) {
+      return NextResponse.json({ error: pErr.message }, { status: 400 });
+    }
+    await admin.from("audit_logs").insert({
+      actor_user_id: auth.profile.userId,
+      actor_role: auth.profile.role,
+      action: "SI_PARTNER_ONBOARDED",
+      entity_type: "si_partners",
+      entity_id: String(createdPartner.id),
+      summary: `Onboarded SI Partner "${companyName}" (${stateCode ?? "IN"}).`,
+    });
+    return NextResponse.json({ ok: true, partner: createdPartner });
+  }
 
   if (action === "review_maf") {
     if (!["admin", "bid_manager", "leadership"].includes(auth.profile.role)) {
@@ -307,30 +346,16 @@ export async function POST(request: Request) {
     tenderTitle.includes("[SAMPLE DATA]") || bidNumber.toUpperCase().startsWith("SAMPLE-");
 
   if (needsPhase3Sql) {
-    return NextResponse.json({
-      ok: true,
-      needsPhase3Sql: true,
-      savedToDatabase: false,
-      deal: {
-        id: -Date.now(),
-        partner_id: targetPartnerId,
-        partner_name:
-          INITIAL_SAMPLE_PARTNERS.find((p) => p.id === targetPartnerId)?.company_name ??
-          `Partner #${targetPartnerId}`,
-        portal_name: portalName,
-        bid_number: bidNumber,
-        tender_title: tenderTitle,
-        buyer_name: buyerName,
-        state_code: stateCode,
-        model_code: modelCode,
-        quantity,
-        closing_at: closingIso,
-        deal_status: requestMaf ? "MAF_REQUESTED" : "REGISTERED",
-        maf_sla_due_at: requestMaf ? mafSlaIso : null,
-        maf_document_text: null,
-        is_sample_data: isSample,
-      },
-    });
+    return NextResponse.json(
+      { error: "Complete the Supabase SQL setup on Admin before registering SI deals." },
+      { status: 400 }
+    );
+  }
+  if (!targetPartnerId || targetPartnerId <= 0) {
+    return NextResponse.json(
+      { error: "Please onboard and select an active SI Partner first." },
+      { status: 400 }
+    );
   }
 
   const { data: inserted, error: insErr } = await admin

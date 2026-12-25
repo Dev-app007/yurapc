@@ -19,9 +19,9 @@ import {
 import {
   validateAndApplySourceToggle,
   validateStageTransition,
+  DEFAULT_TENDER_SOURCES,
   type TenderSourceRecord,
 } from "../src/lib/sources";
-import { INITIAL_SAMPLE_SOURCES } from "../src/lib/sample-data";
 
 describe("IST Date/Time & INR Lakh/Crore Formatters (Rule #7)", () => {
   it("converts UTC timestamps strictly to IST (Asia/Kolkata)", () => {
@@ -95,7 +95,7 @@ describe("Role Access & SI Partner Isolation Rules (Rule #5)", () => {
 });
 
 describe("Source Plug-in Legal Approval & Skip Reason Rules (Rule #2 & Phase 1)", () => {
-  const publicSource: TenderSourceRecord = INITIAL_SAMPLE_SOURCES.find(
+  const publicSource: TenderSourceRecord = DEFAULT_TENDER_SOURCES.find(
     (s) => s.sourceKey === "approved_public_page"
   )!;
 

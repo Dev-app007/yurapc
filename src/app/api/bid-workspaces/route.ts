@@ -133,12 +133,14 @@ export async function GET(request: Request) {
 
   const checklist: BidChecklistItem[] = Array.isArray(workspaceRow?.checklist_json)
     ? (workspaceRow.checklist_json as BidChecklistItem[])
-    : buildInitialBidChecklist({
-        portalName: String(targetTender?.portal_name ?? "Sample GeM"),
-        bidNumber: String(targetTender?.bid_number ?? "SAMPLE-GEM-2026-001"),
-        title: String(targetTender?.title ?? "[SAMPLE DATA] YD100 Desktop Supply"),
+    : targetTender
+    ? buildInitialBidChecklist({
+        portalName: String(targetTender.portal_name),
+        bidNumber: String(targetTender.bid_number),
+        title: String(targetTender.title),
         matchedModelCode,
-      });
+      })
+    : [];
 
   const approvals: BidApprovalsState = (workspaceRow?.approvals_json as BidApprovalsState) ?? {
     technicalApprovedBy: null,
@@ -152,16 +154,18 @@ export async function GET(request: Request) {
   const packetMode: PacketMode =
     workspaceRow?.packet_mode === "single_packet" ? "single_packet" : "two_packet";
 
-  const annexures = generateAutoFilledAnnexures({
-    portalName: String(targetTender?.portal_name ?? "Sample GeM"),
-    bidNumber: String(targetTender?.bid_number ?? "SAMPLE-GEM-2026-001"),
-    tenderTitle: String(targetTender?.title ?? "[SAMPLE DATA] YD100 Desktop Supply"),
-    buyerName: String(targetTender?.buyer_name ?? "[SAMPLE DATA] Govt Buyer"),
-    matchedModelCode,
-    companyProfile: vaultData.companyProfile,
-    certificates: vaultData.certificates,
-    products: vaultData.products,
-  });
+  const annexures = targetTender
+    ? generateAutoFilledAnnexures({
+        portalName: String(targetTender.portal_name),
+        bidNumber: String(targetTender.bid_number),
+        tenderTitle: String(targetTender.title),
+        buyerName: String(targetTender.buyer_name),
+        matchedModelCode,
+        companyProfile: vaultData.companyProfile,
+        certificates: vaultData.certificates,
+        products: vaultData.products,
+      })
+    : [];
 
   const priceLeakScan = scanTechnicalPackForPriceLeaks({
     packetMode,
@@ -257,9 +261,9 @@ export async function POST(request: Request) {
       : existingChecklist.length > 0
       ? existingChecklist
       : buildInitialBidChecklist({
-          portalName: data.portalName ?? "Sample GeM",
-          bidNumber: data.bidNumber ?? "SAMPLE-GEM-2026-001",
-          title: data.tenderTitle ?? "[SAMPLE DATA] YD100 Desktop Supply",
+          portalName: data.portalName ?? "GeM",
+          bidNumber: data.bidNumber ?? "UNSPECIFIED-BID",
+          title: data.tenderTitle ?? "YURAPC Bid Submission",
           matchedModelCode: data.matchedModelCode,
         });
 
@@ -284,10 +288,10 @@ export async function POST(request: Request) {
   }
 
   const annexures = generateAutoFilledAnnexures({
-    portalName: data.portalName ?? "Sample GeM",
-    bidNumber: data.bidNumber ?? "SAMPLE-GEM-2026-001",
-    tenderTitle: data.tenderTitle ?? "[SAMPLE DATA] YD100 Desktop Supply",
-    buyerName: data.buyerName ?? "[SAMPLE DATA] Govt Buyer",
+    portalName: data.portalName ?? "GeM",
+    bidNumber: data.bidNumber ?? "UNSPECIFIED-BID",
+    tenderTitle: data.tenderTitle ?? "YURAPC Bid Submission",
+    buyerName: data.buyerName ?? "Government Buyer",
     matchedModelCode: data.matchedModelCode,
     companyProfile: vaultData.companyProfile,
     certificates: vaultData.certificates,

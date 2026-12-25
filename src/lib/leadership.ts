@@ -1,12 +1,10 @@
 import { formatInrLakhCrore } from "./formatters";
 import {
-  INITIAL_SAMPLE_POST_AWARD_CONTRACTS,
   summarizePostAwardPortfolio,
   type PostAwardContractRecord,
   type PostAwardPortfolioSummary,
 } from "./post-award-rejections";
 import {
-  INITIAL_SAMPLE_PUBLISHED_RESULTS,
   formatRateWithSampleSize,
   type PublishedResultRecord,
 } from "./rivals";
@@ -211,51 +209,11 @@ export function computeLeadershipMetrics(params: {
   };
 }
 
-export const INITIAL_SAMPLE_LEADERSHIP_TENDERS: LeadershipTenderInput[] = [
-  {
-    id: 1,
-    title: "[SAMPLE DATA] YD100 Desktop Supply — State Education Dept.",
-    stage: "Reviewing",
-    estimated_value_inr: 4_850_000,
-    is_sample_data: true,
-  },
-  {
-    id: 2,
-    title: "[SAMPLE DATA] YW100 Workstation Batch — PSU Lab",
-    stage: "Go",
-    estimated_value_inr: 16_500_000,
-    is_sample_data: true,
-  },
-  {
-    id: 3,
-    title: "[SAMPLE DATA] YA100 All-in-One Directorate Supply",
-    stage: "Won",
-    estimated_value_inr: 6_450_000,
-    is_sample_data: true,
-  },
-  {
-    id: 4,
-    title: "[SAMPLE DATA] PSU Desktop Expansion",
-    stage: "Lost",
-    estimated_value_inr: 3_200_000,
-    skip_reason: "Financial L2 — 3.8% above L1 bidder",
-    is_sample_data: true,
-  },
-  {
-    id: 5,
-    title: "[SAMPLE DATA] State Tablet Bid (YT100)",
-    stage: "Skipped",
-    estimated_value_inr: 2_100_000,
-    skip_reason: "Make in India Class-I mandatory; YT100 Tablet excludes MII",
-    is_sample_data: true,
-  },
-];
-
-export function getInitialLeadershipDashboardPreview(): LeadershipMetricsSummary {
+export function getEmptyLeadershipMetrics(): LeadershipMetricsSummary {
   return computeLeadershipMetrics({
-    tenders: INITIAL_SAMPLE_LEADERSHIP_TENDERS,
-    publishedResults: INITIAL_SAMPLE_PUBLISHED_RESULTS,
-    contracts: INITIAL_SAMPLE_POST_AWARD_CONTRACTS,
+    tenders: [],
+    publishedResults: [],
+    contracts: [],
     certificates: INITIAL_YURAPC_CERTIFICATES,
     companyProfile: INITIAL_COMPANY_PROFILE,
   });

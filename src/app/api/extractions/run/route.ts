@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import {
-  SAMPLE_BILINGUAL_TENDER_DOCUMENT,
   detectLanguageHint,
   extractDigitalPdfTextPages,
   ExtractedCitationSchema,
@@ -117,7 +116,7 @@ export async function POST(request: Request) {
   let rawText = "";
   let usageModeOverride: AiUsageMode | null = null;
   let pdfBytes: Uint8Array | null = null;
-  let mode: "sample_bilingual" | "pdf" | "raw_text" = "raw_text";
+  let mode: "stored_document" | "pdf" | "raw_text" = "raw_text";
 
   if (contentType.includes("multipart/form-data")) {
     const formData = await request.formData().catch(() => null);
@@ -147,7 +146,7 @@ export async function POST(request: Request) {
       tenderId?: number | null;
       sourceFileName?: string;
       rawText?: string;
-      mode?: "sample_bilingual" | "raw_text";
+      mode?: "stored_document" | "raw_text";
       usageMode?: AiUsageMode;
     } | null;
     if (!body) {
@@ -156,9 +155,8 @@ export async function POST(request: Request) {
     if (typeof body.tenderId === "number" && body.tenderId > 0) tenderId = body.tenderId;
     if (body.sourceFileName?.trim()) sourceFileName = body.sourceFileName.trim();
     if (body.usageMode) usageModeOverride = body.usageMode;
-    if (body.mode === "sample_bilingual") {
-      mode = "sample_bilingual";
-      sourceFileName = SAMPLE_BILINGUAL_TENDER_DOCUMENT.sourceFileName;
+    if (body.mode === "stored_document") {
+      mode = "stored_document";
     } else {
       rawText = (body.rawText ?? "").trim();
     }
@@ -213,9 +211,44 @@ export async function POST(request: Request) {
   let pages: OcrPageChunk[] = [];
   let ocrToolUsed = "provided_text";
 
-  if (mode === "sample_bilingual") {
-    pages = SAMPLE_BILINGUAL_TENDER_DOCUMENT.pages;
-    ocrToolUsed = "docling_paddleocr_sample";
+  if (mode === "stored_document") {
+    if (!tenderId) {
+      return NextResponse.json(
+        { error: "Select a tender with an uploaded bid PDF or upload a PDF file directly." },
+        { status: 400 }
+      );
+    }
+    const { data: latestDoc } = await admin
+      .from("tender_documents")
+      .select("id, file_name, storage_path")
+      .eq("tender_id", tenderId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!latestDoc?.storage_path) {
+      return NextResponse.json(
+        { error: "No stored PDF found for this tender yet. Upload the tender PDF file directly." },
+        { status: 400 }
+      );
+    }
+
+    const { data: downloadedBlob, error: dlErr } = await admin.storage
+      .from("tender-documents")
+      .download(String(latestDoc.storage_path));
+
+    if (dlErr || !downloadedBlob) {
+      return NextResponse.json(
+        { error: dlErr?.message || "Failed to read stored tender PDF from Supabase Storage." },
+        { status: 500 }
+      );
+    }
+
+    pdfBytes = new Uint8Array(await downloadedBlob.arrayBuffer());
+    sourceFileName = String(latestDoc.file_name);
+    sourceDocumentId = Number(latestDoc.id);
+    pages = extractDigitalPdfTextPages(pdfBytes);
+    ocrToolUsed = pages.length > 0 ? "pymupdf_local" : "scan_ocr_needed";
   } else if (pdfBytes) {
     pages = extractDigitalPdfTextPages(pdfBytes);
     ocrToolUsed = pages.length > 0 ? "pymupdf_local" : "scan_ocr_needed";

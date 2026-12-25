@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { formatIstDateTime } from "@/lib/formatters";
 import { downloadCsvFile } from "@/lib/csv-download";
 import type {
@@ -39,14 +40,20 @@ export function PartnerPortalWorkspace() {
 
   const [selectedPartnerId, setSelectedPartnerId] = useState<number>(1);
   const [portalName, setPortalName] = useState("GeM");
-  const [bidNumber, setBidNumber] = useState("SAMPLE-MAF-2026-NEW");
-  const [tenderTitle, setTenderTitle] = useState("[SAMPLE DATA] YD100 Desktop Supply via SI Partner");
-  const [buyerName, setBuyerName] = useState("[SAMPLE DATA] Municipal Corporation");
-  const [stateCode, setStateCode] = useState("MH");
+  const [bidNumber, setBidNumber] = useState("");
+  const [tenderTitle, setTenderTitle] = useState("");
+  const [buyerName, setBuyerName] = useState("");
+  const [stateCode, setStateCode] = useState("");
   const [modelCode, setModelCode] = useState("YD100-TWR-INTEL");
-  const [quantity, setQuantity] = useState(40);
-  const [closingAt, setClosingAt] = useState("2026-12-30 17:00");
+  const [quantity, setQuantity] = useState(1);
+  const [closingAt, setClosingAt] = useState("");
   const [requestMaf, setRequestMaf] = useState(true);
+
+  const [newPartnerName, setNewPartnerName] = useState("");
+  const [newPartnerGstin, setNewPartnerGstin] = useState("");
+  const [newPartnerCity, setNewPartnerCity] = useState("");
+  const [newPartnerState, setNewPartnerState] = useState("");
+  const [showOnboardPartner, setShowOnboardPartner] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -249,9 +256,93 @@ export function PartnerPortalWorkspace() {
       {needsPhase3Sql && (
         <PhaseSqlBanner
           phaseLabel="Phase 3"
-          description="Preview mode active. Once your BidCommand admin completes the Phases 2–4 SQL setup, deal registrations & MAF approvals save permanently in Supabase."
+          description="Complete Phases 2–4 SQL setup in Admin to onboard SI Partners and persist isolated deal registrations in Supabase."
           showAdminAction={role !== "si_partner"}
         />
+      )}
+
+      {!isSiPartner && canApproveMaf && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Handshake className="h-4 w-4 text-[var(--brand-blue)]" />
+              Authorised SI Partners ({partners.length})
+            </CardTitle>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={needsPhase3Sql}
+              onClick={() => setShowOnboardPartner((v) => !v)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{showOnboardPartner ? "Close Form" : "Onboard SI Partner"}</span>
+            </Button>
+          </CardHeader>
+          {showOnboardPartner && (
+            <CardContent>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSaving(true);
+                  setErrorBanner(null);
+                  const res = await fetch("/api/partner-portal", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "create_partner",
+                      companyName: newPartnerName,
+                      gstin: newPartnerGstin,
+                      city: newPartnerCity,
+                      stateCode: newPartnerState,
+                    }),
+                  });
+                  const json = await res.json().catch(() => ({}));
+                  setSaving(false);
+                  if (!res.ok) {
+                    setErrorBanner(json.error ?? "Failed to onboard SI partner.");
+                    return;
+                  }
+                  setNewPartnerName("");
+                  setNewPartnerGstin("");
+                  setNewPartnerCity("");
+                  setNewPartnerState("");
+                  setShowOnboardPartner(false);
+                  setStatusMessage(`Onboarded SI Partner: ${json.partner?.company_name}`);
+                  refreshData();
+                }}
+                className="grid gap-3 sm:grid-cols-4"
+              >
+                <input
+                  type="text"
+                  required
+                  placeholder="SI Company Name"
+                  value={newPartnerName}
+                  onChange={(e) => setNewPartnerName(e.target.value)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm sm:col-span-2"
+                />
+                <input
+                  type="text"
+                  placeholder="GSTIN (optional)"
+                  value={newPartnerGstin}
+                  onChange={(e) => setNewPartnerGstin(e.target.value.toUpperCase())}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="State (MH)"
+                    value={newPartnerState}
+                    onChange={(e) => setNewPartnerState(e.target.value.toUpperCase())}
+                    className="w-24 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-sm"
+                  />
+                  <Button size="sm" type="submit" disabled={saving}>
+                    Save
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          )}
+        </Card>
       )}
 
       {errorBanner && (
@@ -320,6 +411,7 @@ export function PartnerPortalWorkspace() {
               <input
                 type="text"
                 required
+                placeholder="e.g. GEM/2026/B/1234567"
                 value={bidNumber}
                 onChange={(e) => setBidNumber(e.target.value)}
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
@@ -333,6 +425,7 @@ export function PartnerPortalWorkspace() {
               <input
                 type="text"
                 required
+                placeholder="Official buyer tender description"
                 value={tenderTitle}
                 onChange={(e) => setTenderTitle(e.target.value)}
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
@@ -347,6 +440,7 @@ export function PartnerPortalWorkspace() {
                 <input
                   type="text"
                   required
+                  placeholder="Buyer office name"
                   value={buyerName}
                   onChange={(e) => setBuyerName(e.target.value)}
                   className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
@@ -431,8 +525,12 @@ export function PartnerPortalWorkspace() {
         </CardHeader>
         <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
           {deals.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-[var(--text-secondary)]">
-              No deal registrations visible for your partner scope yet.
+            <div className="p-6">
+              <EmptyState
+                icon={Handshake}
+                title="No Partner Deals Registered Yet"
+                description="Register a deal above or onboard an authorised SI Partner to manage OEM Authorisation (MAF) SLAs with zero commercial price coordination."
+              />
             </div>
           ) : (
             deals.map((deal) => (

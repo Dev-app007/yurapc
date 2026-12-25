@@ -18,10 +18,7 @@ import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DEFAULT_ELIGIBILITY_RULES, type EligibilityRuleRecord } from "@/lib/qualification";
-import {
-  INITIAL_SAMPLE_REJECTION_LIBRARY,
-  type RejectionLibraryRecord,
-} from "@/lib/post-award-rejections";
+import { type RejectionLibraryRecord } from "@/lib/post-award-rejections";
 import { ALL_INTERNAL_ROLES } from "@/lib/roles";
 
 export function RulesWorkspace() {
@@ -30,9 +27,7 @@ export function RulesWorkspace() {
   const canEditRules = role === "admin" || role === "bid_manager" || role === "leadership";
 
   const [rules, setRules] = useState<EligibilityRuleRecord[]>(DEFAULT_ELIGIBILITY_RULES);
-  const [rejections, setRejections] = useState<RejectionLibraryRecord[]>(
-    INITIAL_SAMPLE_REJECTION_LIBRARY
-  );
+  const [rejections, setRejections] = useState<RejectionLibraryRecord[]>([]);
   const [needsPhase2Sql, setNeedsPhase2Sql] = useState(false);
   const [needsPhase4Sql, setNeedsPhase4Sql] = useState(false);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -78,9 +73,7 @@ export function RulesWorkspace() {
       .then((rej) => {
         if (cancelled || !rej) return;
         setNeedsPhase4Sql(Boolean(rej.needsPhase4Sql));
-        setRejections(
-          (rej.rejections ?? INITIAL_SAMPLE_REJECTION_LIBRARY) as RejectionLibraryRecord[]
-        );
+        setRejections((rej.rejections ?? []) as RejectionLibraryRecord[]);
       })
       .catch(() => {});
     return () => {

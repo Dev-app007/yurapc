@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseInrAmount } from "@/lib/ingestion";
 import {
-  INITIAL_SAMPLE_PUBLISHED_RESULTS,
   aggregateRivalProfiles,
   computeGapToL1Percent,
   parsePublishedResultsCsv,
@@ -93,9 +92,7 @@ export async function GET() {
   }
 
   const results: PublishedResultRecord[] =
-    !needsPhase4Sql && rows && rows.length > 0
-      ? (rows as PublishedResultRecord[])
-      : INITIAL_SAMPLE_PUBLISHED_RESULTS;
+    !needsPhase4Sql && rows ? (rows as PublishedResultRecord[]) : [];
 
   return NextResponse.json({
     needsPhase4Sql,

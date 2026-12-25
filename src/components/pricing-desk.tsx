@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Calculator,
@@ -19,14 +20,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   formatInrExact,
   formatInrLakhCrore,
   sanitizeCsvCell,
 } from "@/lib/formatters";
 import {
-  INITIAL_SAMPLE_L1_BENCHMARKS,
-  INITIAL_SAMPLE_PRICING_SHEET,
+  EMPTY_PRICING_SHEET,
   computePricingBreakdown,
   type L1BenchmarkRecord,
 } from "@/lib/pricing-desk";
@@ -43,36 +44,40 @@ interface TenderChoice {
 export function PricingDeskWorkspace() {
   const { role } = useBidCommandShell();
   const hasAccess = canAccessPricingDesk(role);
+  const searchParams = useSearchParams();
+  const initialQueryTenderId = Number(searchParams.get("tenderId") || "");
 
   const [needsPhase3Sql, setNeedsPhase3Sql] = useState(false);
   const [tenders, setTenders] = useState<TenderChoice[]>([]);
-  const [selectedTenderId, setSelectedTenderId] = useState<number | "">("");
+  const [selectedTenderId, setSelectedTenderId] = useState<number | "">(
+    Number.isFinite(initialQueryTenderId) && initialQueryTenderId > 0 ? initialQueryTenderId : ""
+  );
   const [models, setModels] = useState<Array<{ model_code: string; family_name: string }>>([]);
-  const [benchmarks, setBenchmarks] = useState<L1BenchmarkRecord[]>(INITIAL_SAMPLE_L1_BENCHMARKS);
+  const [benchmarks, setBenchmarks] = useState<L1BenchmarkRecord[]>([]);
 
-  const [modelCode, setModelCode] = useState(INITIAL_SAMPLE_PRICING_SHEET.modelCode);
-  const [quantity, setQuantity] = useState(INITIAL_SAMPLE_PRICING_SHEET.quantity);
-  const [baseBomCostInr, setBaseBomCostInr] = useState(INITIAL_SAMPLE_PRICING_SHEET.baseBomCostInr);
+  const [modelCode, setModelCode] = useState(EMPTY_PRICING_SHEET.modelCode);
+  const [quantity, setQuantity] = useState(EMPTY_PRICING_SHEET.quantity);
+  const [baseBomCostInr, setBaseBomCostInr] = useState(EMPTY_PRICING_SHEET.baseBomCostInr);
   const [freightLogisticsInr, setFreightLogisticsInr] = useState(
-    INITIAL_SAMPLE_PRICING_SHEET.freightLogisticsInr
+    EMPTY_PRICING_SHEET.freightLogisticsInr
   );
   const [installationSupportInr, setInstallationSupportInr] = useState(
-    INITIAL_SAMPLE_PRICING_SHEET.installationSupportInr
+    EMPTY_PRICING_SHEET.installationSupportInr
   );
   const [otherOverheadsInr, setOtherOverheadsInr] = useState(
-    INITIAL_SAMPLE_PRICING_SHEET.otherOverheadsInr
+    EMPTY_PRICING_SHEET.otherOverheadsInr
   );
-  const [gstPercent, setGstPercent] = useState(INITIAL_SAMPLE_PRICING_SHEET.gstPercent);
+  const [gstPercent, setGstPercent] = useState(EMPTY_PRICING_SHEET.gstPercent);
   const [targetMarginPercent, setTargetMarginPercent] = useState(
-    INITIAL_SAMPLE_PRICING_SHEET.targetMarginPercent
+    EMPTY_PRICING_SHEET.targetMarginPercent
   );
   const [minMarginFloorPercent, setMinMarginFloorPercent] = useState(
-    INITIAL_SAMPLE_PRICING_SHEET.minMarginFloorPercent
+    EMPTY_PRICING_SHEET.minMarginFloorPercent
   );
   const [raDecrementPercent, setRaDecrementPercent] = useState(
-    INITIAL_SAMPLE_PRICING_SHEET.raDecrementPercent
+    EMPTY_PRICING_SHEET.raDecrementPercent
   );
-  const [notes, setNotes] = useState(INITIAL_SAMPLE_PRICING_SHEET.notes);
+  const [notes, setNotes] = useState(EMPTY_PRICING_SHEET.notes);
   const [leadershipOverride, setLeadershipOverride] = useState(false);
 
   const [financeApproved, setFinanceApproved] = useState(false);
@@ -626,56 +631,63 @@ export function PricingDeskWorkspace() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <TrendingDown className="h-4 w-4 text-[var(--brand-blue)]" />
-            Historical Reference L1 Prices ([SAMPLE DATA] Clear Labelling)
+            Historical Reference L1 Prices ({benchmarks.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-xs uppercase text-[var(--text-secondary)]">
-              <tr>
-                <th className="px-4 py-2.5">Source / Ref</th>
-                <th className="px-4 py-2.5">Model Family</th>
-                <th className="px-4 py-2.5">Buyer &amp; State</th>
-                <th className="px-4 py-2.5">L1 Unit Price (Incl. GST)</th>
-                <th className="px-4 py-2.5">Our Quote vs L1</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
-              {benchmarks.map((b) => {
-                const l1 = Number(b.l1_unit_price_incl_gst_inr);
-                const diffPct =
-                  l1 > 0
-                    ? Math.round(((breakdown.quotedInclGstUnitInr - l1) / l1) * 1000) / 10
-                    : 0;
-                return (
-                  <tr key={b.id}>
-                    <td className="px-4 py-2.5">
-                      <div className="font-semibold">
-                        {b.portal_name} • {b.bid_reference}
-                      </div>
-                      {b.is_sample_data && (
-                        <Badge variant="gold">
-                          <span>[SAMPLE DATA]</span>
+          {benchmarks.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                icon={TrendingDown}
+                title="No Reference L1 Benchmarks Recorded Yet"
+                description="Import past GeM or CPPP published L1 awards in Rivals & Results to compare YURAPC's live quote against actual winning prices."
+                actionLabel="Open Rivals & Results"
+                actionHref="/workspace/rivals"
+              />
+            </div>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-xs uppercase text-[var(--text-secondary)]">
+                <tr>
+                  <th className="px-4 py-2.5">Source / Ref</th>
+                  <th className="px-4 py-2.5">Model Family</th>
+                  <th className="px-4 py-2.5">Buyer &amp; State</th>
+                  <th className="px-4 py-2.5">L1 Unit Price (Incl. GST)</th>
+                  <th className="px-4 py-2.5">Our Quote vs L1</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
+                {benchmarks.map((b) => {
+                  const l1 = Number(b.l1_unit_price_incl_gst_inr);
+                  const diffPct =
+                    l1 > 0
+                      ? Math.round(((breakdown.quotedInclGstUnitInr - l1) / l1) * 1000) / 10
+                      : 0;
+                  return (
+                    <tr key={b.id}>
+                      <td className="px-4 py-2.5">
+                        <div className="font-semibold">
+                          {b.portal_name} • {b.bid_reference}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 font-medium">{b.model_family}</td>
+                      <td className="px-4 py-2.5 text-[var(--text-secondary)]">
+                        {b.buyer_name} ({b.state_code || "IN"}) • Qty {b.quantity ?? "—"}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono font-bold">{formatInrExact(l1)}</td>
+                      <td className="px-4 py-2.5">
+                        <Badge variant={diffPct <= 0 ? "go" : diffPct <= 5 ? "fix" : "nogo"}>
+                          <span>
+                            {diffPct > 0 ? `+${diffPct}% above L1` : `${diffPct}% vs L1`}
+                          </span>
                         </Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium">{b.model_family}</td>
-                    <td className="px-4 py-2.5 text-[var(--text-secondary)]">
-                      {b.buyer_name} ({b.state_code || "IN"}) • Qty {b.quantity ?? "—"}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono font-bold">{formatInrExact(l1)}</td>
-                    <td className="px-4 py-2.5">
-                      <Badge variant={diffPct <= 0 ? "go" : diffPct <= 5 ? "fix" : "nogo"}>
-                        <span>
-                          {diffPct > 0 ? `+${diffPct}% above L1` : `${diffPct}% vs L1`}
-                        </span>
-                      </Badge>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </CardContent>
       </Card>
     </div>

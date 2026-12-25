@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sampleLicensedFeedAdapter } from "@/lib/ingestion";
+import { parseTenderCsv, licensedFeedAdapter, type NormalizedTenderInput } from "@/lib/ingestion";
 import { runTenderIntakeBatch } from "@/lib/intake-service";
 import { requireRole } from "@/lib/server-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -10,26 +10,46 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const body = await request.json().catch(() => ({}));
-  const dryRunSample = Boolean(body?.dryRunSample);
+  const body = (await request.json().catch(() => ({}))) as {
+    tenders?: NormalizedTenderInput[];
+    csvPayload?: string;
+    apiKey?: string;
+  };
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return NextResponse.json({ error: "Supabase admin client unavailable." }, { status: 500 });
   }
 
-  if (!dryRunSample && !process.env.LICENSED_FEED_API_KEY?.trim()) {
+  let candidates: NormalizedTenderInput[] = [];
+  if (Array.isArray(body.tenders) && body.tenders.length > 0) {
+    candidates = body.tenders;
+  } else if (body.csvPayload?.trim()) {
+    candidates = parseTenderCsv(body.csvPayload).validRows;
+  } else {
+    try {
+      candidates = await licensedFeedAdapter.fetchTenders({ apiKey: body.apiKey });
+    } catch (err) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Licensed feed endpoint and API key are not configured yet.",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  if (candidates.length === 0) {
     return NextResponse.json(
-      {
-        ok: false,
-        error:
-          "No live commercial tender feed API key is configured yet. Use Sample Dry-Run to test the adapter or add LICENSED_FEED_API_KEY in .env.local.",
-      },
+      { ok: false, error: "Feed returned zero tender records." },
       { status: 400 }
     );
   }
 
-  const candidates = await sampleLicensedFeedAdapter.fetchTenders({});
   const summary = await runTenderIntakeBatch({
     admin,
     profile: auth.profile,

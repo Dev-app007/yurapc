@@ -197,47 +197,16 @@ export function computePricingBreakdown(input: PricingInput): PricingBreakdown {
   };
 }
 
-export const INITIAL_SAMPLE_L1_BENCHMARKS: L1BenchmarkRecord[] = [
-  {
-    id: 1,
-    portal_name: "GeM",
-    bid_reference: "SAMPLE-L1-GEM-2026-101",
-    buyer_name: "[SAMPLE DATA] State PWD Office",
-    state_code: "MH",
-    model_family: "YD100 Desktop",
-    l1_unit_price_incl_gst_inr: 44850.0,
-    l1_winner_name: "[SAMPLE DATA] Rival OEM A",
-    quantity: 100,
-    awarded_date: "2026-10-15",
-    is_sample_data: true,
-    source_note: "[SAMPLE DATA] Reference L1 benchmark — replace with imported published results.",
-  },
-  {
-    id: 2,
-    portal_name: "CPPP",
-    bid_reference: "SAMPLE-L1-CPPP-2026-204",
-    buyer_name: "[SAMPLE DATA] Central University Lab",
-    state_code: "DL",
-    model_family: "YW100 Workstation",
-    l1_unit_price_incl_gst_inr: 118500.0,
-    l1_winner_name: "[SAMPLE DATA] Rival OEM B",
-    quantity: 25,
-    awarded_date: "2026-11-04",
-    is_sample_data: true,
-    source_note: "[SAMPLE DATA] Reference L1 benchmark — replace with imported published results.",
-  },
-];
-
-export const INITIAL_SAMPLE_PRICING_SHEET: PricingInput & { modelCode: string; notes: string } = {
+export const EMPTY_PRICING_SHEET: PricingInput & { modelCode: string; notes: string } = {
   modelCode: "YD100-TWR-INTEL",
-  quantity: 120,
-  baseBomCostInr: 31500,
-  freightLogisticsInr: 950,
-  installationSupportInr: 1250,
-  otherOverheadsInr: 600,
+  quantity: 1,
+  baseBomCostInr: 0,
+  freightLogisticsInr: 0,
+  installationSupportInr: 0,
+  otherOverheadsInr: 0,
   gstPercent: 18,
   targetMarginPercent: 12,
   minMarginFloorPercent: 8,
   raDecrementPercent: 0.5,
-  notes: "[SAMPLE DATA] Starter BOM breakdown — replace with Finance verified BOM cost before signing.",
+  notes: "",
 };

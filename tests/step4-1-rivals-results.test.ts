@@ -2,12 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  INITIAL_SAMPLE_PUBLISHED_RESULTS,
   aggregateRivalProfiles,
   computeGapToL1Percent,
   formatRateWithSampleSize,
   parsePublishedResultsCsv,
 } from "../src/lib/rivals";
+import { TEST_PUBLISHED_RESULTS } from "./fixtures/synthetic";
 
 describe("Phase 4 Step 4.1 — Published Results & Rival Profiles (Mandatory Sample Size n = X)", () => {
   it("always displays sample size (n = X) beside every rate and gap percentage", () => {
@@ -15,7 +15,7 @@ describe("Phase 4 Step 4.1 — Published Results & Rival Profiles (Mandatory Sam
     expect(formatRateWithSampleSize(4.5, 2, true)).toBe("+4.5% (n = 2)");
     expect(formatRateWithSampleSize(null, 0)).toBe("N/A (n = 0)");
 
-    const profiles = aggregateRivalProfiles(INITIAL_SAMPLE_PUBLISHED_RESULTS);
+    const profiles = aggregateRivalProfiles(TEST_PUBLISHED_RESULTS);
     const alpha = profiles.find((p) => p.bidderName.includes("Alpha"))!;
     expect(alpha.totalBids).toBe(2);
     expect(alpha.technicalPassDisplay).toBe("100.0% (n = 2)");
@@ -61,7 +61,7 @@ describe("Phase 4 Step 4.1 — Published Results & Rival Profiles (Mandatory Sam
       expect(sql).toContain(`alter table public.${tbl} enable row level security;`);
     }
     expect(sql).toContain("rejection_library_human_approval_required");
-    expect(seedSql).toContain("[SAMPLE DATA]");
-    expect(seedSql).toContain("PENDING_REVIEW");
+    expect(seedSql).not.toContain("Rival OEM");
+    expect(seedSql).toContain("Zero Fake Rivals");
   });
 });

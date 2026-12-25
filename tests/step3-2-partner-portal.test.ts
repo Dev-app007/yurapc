@@ -2,16 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  INITIAL_SAMPLE_SI_DEALS,
   filterAndSanitizeDealsForCaller,
   generatePartnerMafDocument,
   validatePartnerDealSubmission,
 } from "../src/lib/partner-portal";
+import { TEST_SI_DEALS } from "./fixtures/synthetic";
 
 describe("Phase 3 Step 3.2 — SI Partner Portal Isolation & Zero Price Coordination (Rule #5)", () => {
   it("isolates SI Partner A strictly from SI Partner B deals and strips internal reviewer notes", () => {
     const partner1Deals = filterAndSanitizeDealsForCaller({
-      deals: INITIAL_SAMPLE_SI_DEALS,
+      deals: TEST_SI_DEALS,
       callerRole: "si_partner",
       callerPartnerId: 1,
     });
@@ -20,7 +20,7 @@ describe("Phase 3 Step 3.2 — SI Partner Portal Isolation & Zero Price Coordina
     expect(partner1Deals[0].internal_reviewer_notes).toBeUndefined();
 
     const partner2Deals = filterAndSanitizeDealsForCaller({
-      deals: INITIAL_SAMPLE_SI_DEALS,
+      deals: TEST_SI_DEALS,
       callerRole: "si_partner",
       callerPartnerId: 2,
     });
@@ -28,21 +28,21 @@ describe("Phase 3 Step 3.2 — SI Partner Portal Isolation & Zero Price Coordina
     expect(partner2Deals[0].partner_id).toBe(2);
 
     const unmappedPartner = filterAndSanitizeDealsForCaller({
-      deals: INITIAL_SAMPLE_SI_DEALS,
+      deals: TEST_SI_DEALS,
       callerRole: "si_partner",
       callerPartnerId: null,
     });
     expect(unmappedPartner).toHaveLength(0);
 
     const financeBlocked = filterAndSanitizeDealsForCaller({
-      deals: INITIAL_SAMPLE_SI_DEALS,
+      deals: TEST_SI_DEALS,
       callerRole: "finance",
       callerPartnerId: null,
     });
     expect(financeBlocked).toHaveLength(0);
 
     const internalAll = filterAndSanitizeDealsForCaller({
-      deals: INITIAL_SAMPLE_SI_DEALS,
+      deals: TEST_SI_DEALS,
       callerRole: "bid_manager",
       callerPartnerId: null,
     });
