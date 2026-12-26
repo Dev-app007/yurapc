@@ -36,6 +36,7 @@ export async function GET() {
     { data: openClarifications },
     { data: expiringEpbgs },
     { data: pendingMafDeals },
+    { count: marketResultsCount },
   ] = await Promise.all([
     admin
       .from("tender_alerts")
@@ -99,6 +100,7 @@ export async function GET() {
       .eq("deal_status", "MAF_REQUESTED")
       .order("maf_sla_due_at", { ascending: true, nullsFirst: false })
       .limit(5),
+    admin.from("published_results").select("id", { count: "exact", head: true }),
   ]);
 
   if (aErr) {
@@ -196,5 +198,6 @@ export async function GET() {
     closingSoon: closingSoon ?? [],
     failedSources: failedSources ?? [],
     blockedItems,
+    marketResultsCount: marketResultsCount ?? 0,
   });
 }

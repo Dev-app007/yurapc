@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -69,11 +70,39 @@ function getStageBadgeVariant(
 }
 
 export function PipelineWorkspace() {
+  const searchParams = useSearchParams();
+  const queryStage = searchParams.get("stage");
+  const queryText = searchParams.get("q") ?? "";
+  const matchedStage: PipelineFilterState["stage"] =
+    queryStage && PIPELINE_STAGES.includes(queryStage as PipelineStage)
+      ? (queryStage as PipelineStage)
+      : "all";
+
+  return (
+    <PipelineWorkspaceContent
+      key={`${matchedStage}|${queryText}`}
+      initialStage={matchedStage}
+      initialSearch={queryText}
+    />
+  );
+}
+
+function PipelineWorkspaceContent({
+  initialStage,
+  initialSearch,
+}: {
+  initialStage: PipelineFilterState["stage"];
+  initialSearch: string;
+}) {
   const { role, liveUser } = useBidCommandShell();
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
   const [tenders, setTenders] = useState<PipelineTenderRecord[]>([]);
   const [savedViews, setSavedViews] = useState<SavedViewRecord[]>([]);
-  const [filters, setFilters] = useState<PipelineFilterState>(DEFAULT_PIPELINE_FILTERS);
+  const [filters, setFilters] = useState<PipelineFilterState>(() => ({
+    ...DEFAULT_PIPELINE_FILTERS,
+    stage: initialStage,
+    search: initialSearch,
+  }));
   const [newViewName, setNewViewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{

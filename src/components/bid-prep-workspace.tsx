@@ -95,6 +95,7 @@ export function BidPrepWorkspace() {
   const [newItemPacket, setNewItemPacket] = useState<"technical" | "financial">("technical");
 
   const [saving, setSaving] = useState(false);
+  const [updatingStage, setUpdatingStage] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [qualificationSummary, setQualificationSummary] = useState<{
     total: number;
@@ -397,6 +398,63 @@ export function BidPrepWorkspace() {
           </div>
         </div>
       )}
+
+      {/* Selected Tender Quick Stage Transition */}
+      {selectedTender && (() => {
+        const canUpdateStage = ["admin", "leadership", "bid_manager", "bid_executive"].includes(role);
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-[var(--text-secondary)]">Active Tender Stage:</span>
+              <Badge variant="brand">
+                <span>{selectedTender.stage}</span>
+              </Badge>
+              <span className="font-mono text-[var(--text-secondary)]">
+                {selectedTender.portal_name} • {selectedTender.bid_number}
+              </span>
+            </div>
+            {canUpdateStage && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[var(--text-secondary)]">Move to:</span>
+                {(["Preparing", "Submitted", "Technical", "Financial"] as const).map((nextStage) => (
+                  <Button
+                    key={nextStage}
+                    size="sm"
+                    variant={selectedTender.stage === nextStage ? "primary" : "secondary"}
+                    disabled={updatingStage || selectedTender.stage === nextStage}
+                    onClick={async () => {
+                      setUpdatingStage(true);
+                      setErrorBanner(null);
+                      try {
+                        const res = await fetch(`/api/tenders/${selectedTender.id}/stage`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ stage: nextStage }),
+                        });
+                        const json = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          setErrorBanner(json.error ?? "Failed to update tender stage.");
+                          return;
+                        }
+                        setTenders((prev) =>
+                          prev.map((t) =>
+                            t.id === selectedTender.id ? { ...t, stage: nextStage } : t
+                          )
+                        );
+                        setStatusMessage(`Moved tender ${selectedTender.bid_number} to ${nextStage}.`);
+                      } finally {
+                        setUpdatingStage(false);
+                      }
+                    }}
+                  >
+                    <span>{nextStage}</span>
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {errorBanner && (
         <div

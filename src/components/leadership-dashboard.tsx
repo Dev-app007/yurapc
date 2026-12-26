@@ -129,76 +129,84 @@ export function LeadershipDashboard() {
 
       {/* Primary Executive KPI Cards */}
       <div className="stagger-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
-          <CardContent className="pt-4">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
-              <span>Active Pipeline Value</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]">
-                <IndianRupee className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
-              {metrics.activePipelineValueDisplay}
-            </div>
-            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
-              Across <strong>n = {metrics.activePipelineCount}</strong> active bid(s) (Won:{" "}
-              {metrics.wonValueDisplay})
-            </div>
-          </CardContent>
-        </Card>
+        <Link href="/workspace/tenders" className="group block">
+          <Card className="h-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-[var(--brand-blue)]/40 group-hover:shadow-[var(--shadow-card-hover)]">
+            <CardContent className="pt-4">
+              <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                <span>Active Pipeline Value</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]">
+                  <IndianRupee className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
+                {metrics.activePipelineValueDisplay}
+              </div>
+              <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
+                Across <strong>n = {metrics.activePipelineCount}</strong> active bid(s) (Won:{" "}
+                {metrics.wonValueDisplay})
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
-          <CardContent className="pt-4">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
-              <span>Technical Pass Rate</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--status-go-bg)] text-[var(--status-go)]">
-                <ShieldCheck className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
-              {metrics.technicalPassDisplay}
-            </div>
-            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
-              {metrics.technicalPassCount} technically qualified out of{" "}
-              {metrics.technicalPassSampleSize} evaluated
-            </div>
-          </CardContent>
-        </Card>
+        <Link href="/workspace/qualification" className="group block">
+          <Card className="h-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-[var(--status-go)]/40 group-hover:shadow-[var(--shadow-card-hover)]">
+            <CardContent className="pt-4">
+              <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                <span>Technical Pass Rate</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--status-go-bg)] text-[var(--status-go)]">
+                  <ShieldCheck className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
+                {metrics.technicalPassDisplay}
+              </div>
+              <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
+                {metrics.technicalPassCount} technically qualified out of{" "}
+                {metrics.technicalPassSampleSize} evaluated
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
-          <CardContent className="pt-4">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
-              <span>Bid Win Rate</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-gold-bg)] text-[var(--brand-gold)]">
-                <TrendingUp className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
-              {metrics.winRateDisplay}
-            </div>
-            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
-              {metrics.wonCount} won tender(s) • Won Total: {metrics.wonValueDisplay}
-            </div>
-          </CardContent>
-        </Card>
+        <Link href="/workspace/rivals" className="group block">
+          <Card className="h-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-[var(--brand-gold)]/45 group-hover:shadow-[var(--shadow-card-hover)]">
+            <CardContent className="pt-4">
+              <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                <span>Bid Win Rate</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-gold-bg)] text-[var(--brand-gold)]">
+                  <TrendingUp className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
+                {metrics.winRateDisplay}
+              </div>
+              <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
+                {metrics.wonCount} won tender(s) • Won Total: {metrics.wonValueDisplay}
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
-          <CardContent className="pt-4">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
-              <span>Pending EMD &amp; Active ePBG</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--status-fix-bg)] text-[var(--status-fix)]">
-                <LayoutDashboard className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
-              {formatInrLakhCrore(metrics.postAwardSummary.pendingEmdRefundsInr)}
-            </div>
-            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
-              Pending EMD • Active ePBG:{" "}
-              {formatInrLakhCrore(metrics.postAwardSummary.activeEpbgExposureInr)}
-            </div>
-          </CardContent>
-        </Card>
+        <Link href="/workspace/post-award" className="group block">
+          <Card className="h-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-[var(--status-fix)]/45 group-hover:shadow-[var(--shadow-card-hover)]">
+            <CardContent className="pt-4">
+              <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                <span>Pending EMD &amp; Active ePBG</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--status-fix-bg)] text-[var(--status-fix)]">
+                  <LayoutDashboard className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
+                {formatInrLakhCrore(metrics.postAwardSummary.pendingEmdRefundsInr)}
+              </div>
+              <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
+                Pending EMD • Active ePBG:{" "}
+                {formatInrLakhCrore(metrics.postAwardSummary.activeEpbgExposureInr)}
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       {/* Compliance Vault Health Snapshot */}
@@ -273,17 +281,25 @@ export function LeadershipDashboard() {
                   );
                   const pct = Math.round((item.count / maxCount) * 100);
                   return (
-                    <tr key={item.stage} className="hover:bg-[var(--bg-muted)]/30">
+                    <tr key={item.stage} className="group hover:bg-[var(--bg-muted)]/40">
                       <td className="px-4 py-2 font-semibold">
-                        <div className="flex items-center justify-between gap-3">
-                          <span>{item.stage}</span>
+                        <Link
+                          href={`/workspace/tenders?stage=${encodeURIComponent(item.stage)}`}
+                          className="flex items-center justify-between gap-3 text-[var(--text-primary)] group-hover:text-[var(--brand-blue)]"
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <span>{item.stage}</span>
+                            <span className="text-[10px] opacity-0 transition-opacity group-hover:opacity-100">
+                              →
+                            </span>
+                          </span>
                           <div className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-[var(--bg-muted)] sm:block">
                             <div
                               className="h-full rounded-full bg-[var(--brand-blue)] transition-all duration-300"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
-                        </div>
+                        </Link>
                       </td>
                       <td className="px-4 py-2 tabular-nums font-mono">n = {item.count}</td>
                       <td className="px-4 py-2 tabular-nums font-mono">{item.valueDisplay}</td>

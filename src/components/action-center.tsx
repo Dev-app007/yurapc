@@ -78,6 +78,7 @@ export function ActionCenterDashboard() {
   const [alerts, setAlerts] = useState<LiveAlertRow[]>([]);
   const [failedSources, setFailedSources] = useState<FailedSourceRow[]>([]);
   const [blockedItems, setBlockedItems] = useState<LiveBlockedItem[]>([]);
+  const [marketResultsCount, setMarketResultsCount] = useState<number>(0);
   const [dbPendingPhases, setDbPendingPhases] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -101,6 +102,7 @@ export function ActionCenterDashboard() {
         setAlerts(data.alerts ?? []);
         setFailedSources(data.failedSources ?? []);
         setBlockedItems(data.blockedItems ?? []);
+        setMarketResultsCount(Number(data.marketResultsCount ?? 0));
       })
       .catch(() => {});
 
@@ -310,17 +312,17 @@ export function ActionCenterDashboard() {
           className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--brand-blue)]/40 hover:shadow-[var(--shadow-card-hover)]"
         >
           <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
-            <span>Quick Launchpad</span>
+            <span>Published Market Outcomes</span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-gold-bg)] text-[var(--brand-gold)]">
               <IndianRupee className="h-4 w-4" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline justify-between gap-2">
-            <span className="text-sm font-bold text-[var(--text-primary)]">
-              Rivals &amp; L1 Benchmarks
+            <span className="tabular-nums text-2xl font-extrabold tracking-tight">
+              {marketResultsCount}
             </span>
-            <span className="text-xs font-medium text-[var(--brand-blue)] group-hover:translate-x-0.5 transition-transform">
-              Open →
+            <span className="text-xs font-medium text-[var(--brand-blue)] transition-transform group-hover:translate-x-0.5">
+              Rivals &amp; L1 →
             </span>
           </div>
         </Link>
