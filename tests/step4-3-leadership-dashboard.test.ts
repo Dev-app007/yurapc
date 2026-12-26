@@ -60,6 +60,58 @@ describe("Phase 4 Step 4.3 — Leadership Executive Dashboard & Complete Platfor
     expect(empty.lossAndSkipReasons).toEqual([]);
   });
 
+  it("recognizes YURATECH GLOBAL PRIVATE LIMITED published GeM outcomes for self pass & win rates", () => {
+    const metrics = computeLeadershipMetrics({
+      tenders: [],
+      publishedResults: [
+        {
+          id: 101,
+          portal_name: "GeM",
+          bid_number: "GEM/2026/B/1001",
+          tender_title: "Desktop Computer",
+          buyer_name: "Dibrugarh University",
+          state_code: "AS",
+          model_family: "YURAPC",
+          bidder_name: "YURATECH GLOBAL PRIVATE LIMITED",
+          technical_qualified: true,
+          rank_position: 2,
+          unit_price_incl_gst_inr: 76000,
+          l1_unit_price_incl_gst_inr: 74890,
+          gap_to_l1_percent: 1.48,
+          won_contract: false,
+          rejection_reason: null,
+          result_date: "2026-09-09",
+          is_sample_data: false,
+        },
+        {
+          id: 102,
+          portal_name: "GeM",
+          bid_number: "GEM/2026/B/1002",
+          tender_title: "Desktop Computer",
+          buyer_name: "NHAI Hyderabad",
+          state_code: "TG",
+          model_family: "YURAPC",
+          bidder_name: "YURATECH GLOBAL PRIVATE LIMITED",
+          technical_qualified: false,
+          rank_position: null,
+          unit_price_incl_gst_inr: null,
+          l1_unit_price_incl_gst_inr: 69500,
+          gap_to_l1_percent: null,
+          won_contract: false,
+          rejection_reason: "Technically disqualified (reason not shown)",
+          result_date: "2026-09-12",
+          is_sample_data: false,
+        },
+      ],
+      contracts: [],
+      certificates: INITIAL_YURAPC_CERTIFICATES,
+      companyProfile: INITIAL_COMPANY_PROFILE,
+    });
+
+    expect(metrics.technicalPassDisplay).toBe("50.0% (n = 2)");
+    expect(metrics.winRateDisplay).toBe("0.0% (n = 2)");
+  });
+
   it("marks all 14 navigation modules across Phases 1–4 as Live", () => {
     expect(NAVIGATION_ITEMS).toHaveLength(14);
     for (const item of NAVIGATION_ITEMS) {

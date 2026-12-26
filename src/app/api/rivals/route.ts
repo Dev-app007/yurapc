@@ -81,7 +81,7 @@ export async function GET() {
     .select("*")
     .order("result_date", { ascending: false })
     .order("id", { ascending: false })
-    .limit(250);
+    .limit(1000);
 
   const needsPhase4Sql = Boolean(
     error && (error.message.includes("schema cache") || error.message.includes("does not exist"))

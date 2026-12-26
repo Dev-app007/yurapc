@@ -4,6 +4,7 @@ import {
   EMPTY_PRICING_SHEET,
   computePricingBreakdown,
   validatePricingInputs,
+  type L1BenchmarkRecord,
 } from "@/lib/pricing-desk";
 import { requireRole } from "@/lib/server-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -43,7 +44,11 @@ export async function GET(request: Request) {
   const tenderIdParam = searchParams.get("tenderId");
   const tenderId = tenderIdParam ? Number(tenderIdParam) : null;
 
-  const [{ data: tenders, error: tErr }, { data: benchmarks, error: bErr }] = await Promise.all([
+  const [
+    { data: tenders, error: tErr },
+    { data: benchmarks, error: bErr },
+    { data: publishedRows, error: pubErr },
+  ] = await Promise.all([
     admin
       .from("tenders")
       .select("id, portal_name, bid_number, title, buyer_name, state_code, stage, closing_at, matched_products, is_sample_data")
@@ -53,7 +58,12 @@ export async function GET(request: Request) {
       .from("historical_l1_benchmarks")
       .select("*")
       .order("awarded_date", { ascending: false })
-      .limit(25),
+      .limit(50),
+    admin
+      .from("published_bid_results")
+      .select("id, portal_name, bid_number, buyer_name, state_code, model_family, bidder_name, rank_position, won_contract, unit_price_incl_gst_inr, l1_unit_price_incl_gst_inr, result_date, is_sample_data")
+      .order("result_date", { ascending: false })
+      .limit(1000),
   ]);
 
   if (tErr) {
@@ -118,6 +128,71 @@ export async function GET(request: Request) {
 
   const breakdown = computePricingBreakdown(initialInput);
 
+  const manualBenchmarks: L1BenchmarkRecord[] =
+    !needsPhase3Sql && benchmarks ? (benchmarks as L1BenchmarkRecord[]) : [];
+  const seenRefs = new Set(
+    manualBenchmarks.map((b) => `${b.portal_name}::${b.bid_reference}`.toLowerCase())
+  );
+
+  const bestPubByBid = new Map<
+    string,
+    {
+      id: number;
+      portal_name: string;
+      bid_number: string;
+      buyer_name: string;
+      state_code: string | null;
+      model_family: string | null;
+      bidder_name: string;
+      rank_position: number | null;
+      won_contract: boolean;
+      unit_price_incl_gst_inr: number | null;
+      l1_unit_price_incl_gst_inr: number | null;
+      result_date: string | null;
+      is_sample_data: boolean;
+    }
+  >();
+
+  if (!pubErr && publishedRows) {
+    for (const row of publishedRows) {
+      const l1Price = Number(
+        row.l1_unit_price_incl_gst_inr ??
+          (row.rank_position === 1 || row.won_contract ? row.unit_price_incl_gst_inr : 0) ??
+          0
+      );
+      if (!Number.isFinite(l1Price) || l1Price <= 0) continue;
+      const key = `${row.portal_name}::${row.bid_number}`.toLowerCase();
+      if (seenRefs.has(key)) continue;
+      const prev = bestPubByBid.get(key);
+      const isWinnerRow = row.won_contract || row.rank_position === 1;
+      const prevWinner = prev ? prev.won_contract || prev.rank_position === 1 : false;
+      if (!prev || (isWinnerRow && !prevWinner)) {
+        bestPubByBid.set(key, row);
+      }
+    }
+  }
+
+  const derivedBenchmarks: L1BenchmarkRecord[] = Array.from(bestPubByBid.values()).map((row) => {
+    const l1Price = Number(
+      row.l1_unit_price_incl_gst_inr ?? row.unit_price_incl_gst_inr ?? 0
+    );
+    const isWinnerRow = row.won_contract || row.rank_position === 1;
+    return {
+      id: -Number(row.id),
+      portal_name: row.portal_name,
+      bid_reference: row.bid_number,
+      buyer_name: row.buyer_name,
+      state_code: row.state_code,
+      model_family: row.model_family ?? "Desktop / Hardware",
+      l1_unit_price_incl_gst_inr: l1Price,
+      l1_winner_name: isWinnerRow ? row.bidder_name : "L1 Awarded (Published Result)",
+      quantity: null,
+      awarded_date: row.result_date,
+      is_sample_data: Boolean(row.is_sample_data),
+      source_note: "Published GeM / Portal Result",
+    };
+  });
+
   return NextResponse.json({
     needsPhase3Sql,
     callerRole: auth.profile.role,
@@ -129,7 +204,7 @@ export async function GET(request: Request) {
     activeTenderId: targetTender?.id ?? null,
     pricingSheet: initialInput,
     breakdown,
-    benchmarks: !needsPhase3Sql && benchmarks ? benchmarks : [],
+    benchmarks: [...manualBenchmarks, ...derivedBenchmarks].slice(0, 60),
   });
 }
 

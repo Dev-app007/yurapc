@@ -386,8 +386,8 @@ export function AdminConsole() {
       {!liveUser && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/10 px-4 py-3 text-sm">
           <span>
-            Want your source toggles and audit log saved permanently to Supabase? Sign in as{" "}
-            <strong>demo5@arthafinai.com</strong>.
+            Want your source toggles and audit log saved permanently to Supabase? Sign in with your{" "}
+            <strong>YURAPC account</strong>.
           </span>
           <Link href="/login">
             <Button size="sm">Sign In Now</Button>

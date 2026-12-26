@@ -656,11 +656,12 @@ export function PricingDeskWorkspace() {
                   <th className="px-4 py-2.5">Our Quote vs L1</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
+                  <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
                 {benchmarks.map((b) => {
                   const l1 = Number(b.l1_unit_price_incl_gst_inr);
+                  const hasQuote = breakdown.quotedInclGstUnitInr > 0;
                   const diffPct =
-                    l1 > 0
+                    l1 > 0 && hasQuote
                       ? Math.round(((breakdown.quotedInclGstUnitInr - l1) / l1) * 1000) / 10
                       : 0;
                   return (
@@ -669,18 +670,27 @@ export function PricingDeskWorkspace() {
                         <div className="font-semibold">
                           {b.portal_name} • {b.bid_reference}
                         </div>
+                        <div className="text-[11px] text-[var(--text-secondary)]">
+                          L1: {b.l1_winner_name}
+                        </div>
                       </td>
                       <td className="px-4 py-2.5 font-medium">{b.model_family}</td>
                       <td className="px-4 py-2.5 text-[var(--text-secondary)]">
-                        {b.buyer_name} ({b.state_code || "IN"}) • Qty {b.quantity ?? "—"}
+                        {b.buyer_name} ({b.state_code || "IN"}){b.quantity ? ` • Qty ${b.quantity}` : ""}
                       </td>
                       <td className="px-4 py-2.5 font-mono font-bold">{formatInrExact(l1)}</td>
                       <td className="px-4 py-2.5">
-                        <Badge variant={diffPct <= 0 ? "go" : diffPct <= 5 ? "fix" : "nogo"}>
-                          <span>
-                            {diffPct > 0 ? `+${diffPct}% above L1` : `${diffPct}% vs L1`}
-                          </span>
-                        </Badge>
+                        {!hasQuote ? (
+                          <Badge variant="neutral">
+                            <span>Enter BOM to compare</span>
+                          </Badge>
+                        ) : (
+                          <Badge variant={diffPct <= 0 ? "go" : diffPct <= 5 ? "fix" : "nogo"}>
+                            <span>
+                              {diffPct > 0 ? `+${diffPct}% above L1` : `${diffPct}% vs L1`}
+                            </span>
+                          </Badge>
+                        )}
                       </td>
                     </tr>
                   );

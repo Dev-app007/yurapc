@@ -37,7 +37,7 @@ export async function GET() {
       .from("tenders")
       .select("id, title, stage, estimated_value_inr, skip_reason, is_sample_data")
       .limit(500),
-    admin.from("published_bid_results").select("*").limit(500),
+    admin.from("published_bid_results").select("*").limit(1000),
     admin.from("post_award_contracts").select("*").limit(200),
     admin.from("certificates").select("*").limit(50),
     admin.from("company_compliance_profile").select("*").eq("profile_key", "yurapc_default").maybeSingle(),

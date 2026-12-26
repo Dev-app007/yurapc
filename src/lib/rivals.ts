@@ -41,6 +41,13 @@ export interface RivalProfileSummary {
 }
 
 /**
+ * Identify YURAPC / Yuratech Global Private Limited rows reliably across published portal outcomes.
+ */
+export function isYurapcSelfBidder(bidderName: string): boolean {
+  return /\b(?:yurapc|yuratech)\b/i.test(bidderName);
+}
+
+/**
  * Format any percentage with mandatory sample size `n = X` beside it (Phase 4 rule).
  */
 export function formatRateWithSampleSize(

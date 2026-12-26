@@ -120,7 +120,7 @@ export function LeadershipDashboard() {
       {usingFallbackDefaults && (
         <PhaseSqlBanner
           phaseLabel="Phases 2–4"
-          description="Some Phases 2–4 tables are not yet active in Supabase — showing clean sample baseline metrics alongside live tenders."
+          description="Some Phases 2–4 tables are not yet active in Supabase — complete Phases 2–4 SQL setup in Admin to enable live persistence."
         />
       )}
 

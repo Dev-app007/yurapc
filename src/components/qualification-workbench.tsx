@@ -868,7 +868,7 @@ export function QualificationWorkbench() {
           {filteredExtractions.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-[var(--text-secondary)]">
               No extracted requirements loaded yet. Click <strong>Run Extraction Now</strong> above
-              using the <code>[SAMPLE] Bilingual Bid</code> or upload your own tender PDF.
+              after uploading a bid PDF, selecting a stored tender document, or pasting bid text.
             </div>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
@@ -1198,7 +1198,7 @@ export function QualificationWorkbench() {
           {representations.length === 0 ? (
             <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-5 text-center text-sm text-[var(--text-secondary)]">
               No restrictive clauses flagged yet. Click <strong>Scan &amp; Draft Representations</strong>{" "}
-              (or run Extraction on the sample bilingual bid which includes a Maharashtra local-office clause).
+              after extracting requirements, or paste a suspect buyer-added ATC sentence above.
             </div>
           ) : (
             <div className="flex flex-col gap-4">

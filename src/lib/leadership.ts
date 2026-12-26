@@ -6,6 +6,7 @@ import {
 } from "./post-award-rejections";
 import {
   formatRateWithSampleSize,
+  isYurapcSelfBidder,
   type PublishedResultRecord,
 } from "./rivals";
 import type { UserRole } from "./roles";
@@ -104,9 +105,7 @@ export function computeLeadershipMetrics(params: {
     ["Technical", "Financial", "Won", "Lost"].includes(t.stage)
   ).length;
 
-  const selfPublished = publishedResults.filter((r) =>
-    r.bidder_name.toLowerCase().includes("yurapc")
-  );
+  const selfPublished = publishedResults.filter((r) => isYurapcSelfBidder(r.bidder_name));
   const usePublishedFallback = pipelineTechDecided === 0 && selfPublished.length > 0;
 
   const technicalPassSampleSize = usePublishedFallback

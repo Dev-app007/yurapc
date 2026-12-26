@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
 import {
   aggregateRivalProfiles,
+  isYurapcSelfBidder,
   type PublishedResultRecord,
   type RivalProfileSummary,
 } from "@/lib/rivals";
@@ -98,6 +99,11 @@ export function RivalsExplorer() {
   const rivalProfiles: RivalProfileSummary[] = useMemo(
     () => aggregateRivalProfiles(filteredResults),
     [filteredResults]
+  );
+
+  const yurapcSelfSummaries = useMemo(
+    () => rivalProfiles.filter((p) => isYurapcSelfBidder(p.bidderName)),
+    [rivalProfiles]
   );
 
   const uniqueStates = useMemo(
@@ -256,6 +262,58 @@ export function RivalsExplorer() {
         </div>
       )}
 
+      {/* YURAPC Self Benchmark Banner (matched by YURATECH / YURAPC) */}
+      {yurapcSelfSummaries.length > 0 && (
+        <Card className="border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/[0.04]">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <Award className="h-4 w-4 text-[var(--brand-blue)]" />
+              YURAPC / Yuratech Published Benchmark
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-4">
+            {yurapcSelfSummaries.map((self) => (
+              <React.Fragment key={self.bidderName}>
+                <div>
+                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">Bidder Record</p>
+                  <p className="mt-0.5 text-xs font-bold">{self.bidderName}</p>
+                  <p className="font-mono text-[11px] text-[var(--text-secondary)]">
+                    Total Bids: n = {self.totalBids}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">Technical Pass Rate</p>
+                  <Badge
+                    className="mt-1"
+                    variant={
+                      (self.technicalPassRatePct ?? 0) >= 75
+                        ? "go"
+                        : (self.technicalPassRatePct ?? 0) >= 40
+                        ? "fix"
+                        : "nogo"
+                    }
+                  >
+                    <span>{self.technicalPassDisplay}</span>
+                  </Badge>
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">Win Rate</p>
+                  <Badge className="mt-1" variant={self.wins > 0 ? "go" : "neutral"}>
+                    <span>{self.winRateDisplay}</span>
+                  </Badge>
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">States &amp; Buyers</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                    {self.states.join(", ") || "—"} • {self.buyers.length} buyer(s)
+                  </p>
+                </div>
+              </React.Fragment>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Rival Profiles Summary Grid */}
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -320,7 +378,14 @@ export function RivalsExplorer() {
               {rivalProfiles.map((profile) => (
                 <tr key={profile.bidderName} className="align-top hover:bg-[var(--bg-muted)]/30">
                   <td className="px-4 py-3">
-                    <div className="font-bold text-[var(--text-primary)]">{profile.bidderName}</div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-bold text-[var(--text-primary)]">
+                      <span>{profile.bidderName}</span>
+                      {isYurapcSelfBidder(profile.bidderName) && (
+                        <Badge variant="brand">
+                          <span>Our Bid</span>
+                        </Badge>
+                      )}
+                    </div>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {profile.models.map((m) => (
                         <Badge key={m} variant="brand">
