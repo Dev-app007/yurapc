@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -10,8 +10,10 @@ import {
   Download,
   Lock,
   RefreshCw,
+  Search,
   ShieldAlert,
 } from "lucide-react";
+import { downloadCsvFile } from "@/lib/csv-download";
 import {
   buildDailyHealthCsv,
   toIstDateKey,
@@ -23,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { WorkspaceHero } from "@/components/ui/workspace-hero";
 
 interface AlertItemRow {
@@ -44,6 +47,25 @@ export function DailyHealthReportView() {
   const [alerts, setAlerts] = useState<AlertItemRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [alertSearch, setAlertSearch] = useState("");
+  const [alertFilter, setAlertFilter] = useState<"ALL" | "OPEN" | "CRITICAL" | "ACKNOWLEDGED">(
+    "ALL"
+  );
+
+  const filteredAlerts = useMemo(() => {
+    const q = alertSearch.trim().toLowerCase();
+    return alerts.filter((a) => {
+      if (alertFilter === "OPEN" && a.acknowledged_at) return false;
+      if (alertFilter === "ACKNOWLEDGED" && !a.acknowledged_at) return false;
+      if (alertFilter === "CRITICAL" && a.severity !== "critical" && !a.escalated_at) return false;
+      if (!q) return true;
+      return (
+        a.title.toLowerCase().includes(q) ||
+        a.detail.toLowerCase().includes(q) ||
+        a.alert_type.toLowerCase().includes(q)
+      );
+    });
+  }, [alerts, alertSearch, alertFilter]);
 
   const loadAll = useCallback(() => {
     if (!liveUser) return;
@@ -248,37 +270,109 @@ export function DailyHealthReportView() {
 
       {/* Test Red Alert Trigger + Active Alerts */}
       <Card>
-        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <BellRing className="h-4 w-4 text-[var(--brand-blue)]" />
-            Deadline &amp; Escalation Alerts ({alerts.length})
-          </CardTitle>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy || !liveUser}
-              onClick={() => toggleSimulatedFailure("simulate")}
-            >
-              <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-nogo)]" />
-              <span>Test Red Failed-Source Alert</span>
-            </Button>
-            <Link href="/workspace/tenders">
-              <Button size="sm" variant="ghost">
-                Open Pipeline
+        <CardHeader className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <BellRing className="h-4 w-4 text-[var(--brand-blue)]" />
+              Deadline &amp; Escalation Alerts ({filteredAlerts.length} of {alerts.length})
+            </CardTitle>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy || !liveUser}
+                onClick={() => toggleSimulatedFailure("simulate")}
+              >
+                <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-nogo)]" />
+                <span>Test Red Failed-Source Alert</span>
               </Button>
-            </Link>
+              {filteredAlerts.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    downloadCsvFile(
+                      `bidcommand-alerts-${dateIst}.csv`,
+                      ["Type", "Severity", "Title", "Detail", "Due (IST)", "Acknowledged"],
+                      filteredAlerts.map((a) => [
+                        a.alert_type,
+                        a.severity,
+                        a.title,
+                        a.detail,
+                        a.due_at ? formatIstDateTime(a.due_at) : "",
+                        a.acknowledged_at ? formatIstDateTime(a.acknowledged_at) : "Open",
+                      ])
+                    )
+                  }
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export Alerts CSV</span>
+                </Button>
+              )}
+              <Link href="/workspace/tenders">
+                <Button size="sm" variant="ghost">
+                  Open Pipeline
+                </Button>
+              </Link>
+            </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+              <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <input
+                type="text"
+                value={alertSearch}
+                onChange={(e) => setAlertSearch(e.target.value)}
+                placeholder="Filter alert title, bid, detail..."
+                className="bg-transparent text-xs focus:outline-none"
+              />
+            </div>
+            <select
+              aria-label="Filter alert status"
+              value={alertFilter}
+              onChange={(e) =>
+                setAlertFilter(
+                  e.target.value as "ALL" | "OPEN" | "CRITICAL" | "ACKNOWLEDGED"
+                )
+              }
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="ALL">All Alerts</option>
+              <option value="OPEN">Unacknowledged Only</option>
+              <option value="CRITICAL">Critical / Escalated</option>
+              <option value="ACKNOWLEDGED">Acknowledged</option>
+            </select>
+          </div>
+
+          <SavedViewsBar
+            screenKey="daily_health_alerts"
+            currentFilter={{ alertSearch, alertFilter }}
+            onApplyFilter={(f) => {
+              setAlertSearch(typeof f.alertSearch === "string" ? f.alertSearch : "");
+              setAlertFilter(
+                f.alertFilter === "OPEN" ||
+                  f.alertFilter === "CRITICAL" ||
+                  f.alertFilter === "ACKNOWLEDGED"
+                  ? f.alertFilter
+                  : "ALL"
+              );
+            }}
+          />
         </CardHeader>
         <CardContent className="flex flex-col gap-2.5">
-          {alerts.length === 0 ? (
+          {filteredAlerts.length === 0 ? (
             <EmptyState
               icon={BellRing}
-              title="No Active Deadline Alerts"
-              description="Click Run 7d/3d/24h Alert Check above to sweep all active tenders and source connections in IST."
+              title={alerts.length === 0 ? "No Active Deadline Alerts" : "No Matching Alerts"}
+              description={
+                alerts.length === 0
+                  ? "Click Run 7d/3d/24h Alert Check above to sweep all active tenders and source connections in IST."
+                  : "Adjust or reset the alert filter above to see all deadline alerts."
+              }
             />
           ) : (
-            alerts.map((a) => (
+            filteredAlerts.map((a) => (
               <div
                 key={a.id}
                 className="flex flex-col justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 sm:flex-row sm:items-center"

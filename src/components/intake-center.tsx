@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Download,
   FileDiff,
   FileSpreadsheet,
   FileText,
@@ -14,6 +15,7 @@ import {
   Lock,
   Mail,
   Radio,
+  Search,
   ShieldAlert,
   SlidersHorizontal,
   Upload,
@@ -32,6 +34,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { WorkspaceHero } from "@/components/ui/workspace-hero";
 
 type IntakeTab = "csv" | "email" | "pdf" | "feed" | "public_notice" | "corrigenda" | "matching";
@@ -155,6 +158,7 @@ export function IntakeCenter() {
   const [intakeRuns, setIntakeRuns] = useState<LiveIntakeRunRow[]>([]);
   const [corrigenda, setCorrigenda] = useState<LiveCorrigendumRow[]>([]);
   const [matchFilter, setMatchFilter] = useState<"all" | "matched" | "ignored" | "needs_review">("all");
+  const [tenderSearch, setTenderSearch] = useState("");
 
   const loadLiveTenders = useCallback(() => {
     if (!liveUser) return;
@@ -211,9 +215,19 @@ export function IntakeCenter() {
   );
 
   const filteredTenders = useMemo(() => {
-    if (matchFilter === "all") return tenders;
-    return tenders.filter((t) => t.match_status === matchFilter);
-  }, [tenders, matchFilter]);
+    const q = tenderSearch.trim().toLowerCase();
+    return tenders.filter((t) => {
+      if (matchFilter !== "all" && t.match_status !== matchFilter) return false;
+      if (!q) return true;
+      return (
+        t.bid_number.toLowerCase().includes(q) ||
+        t.title.toLowerCase().includes(q) ||
+        t.buyer_name.toLowerCase().includes(q) ||
+        t.portal_name.toLowerCase().includes(q) ||
+        (t.matched_products ?? []).some((m) => m.toLowerCase().includes(q))
+      );
+    });
+  }, [tenders, matchFilter, tenderSearch]);
 
   if (role === "si_partner") {
     return (
@@ -1242,28 +1256,93 @@ export function IntakeCenter() {
 
       {/* Live Imported Tenders Table with Explainable Match Reasons */}
       <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle>
-            Imported Tenders &amp; Match Explanations ({filteredTenders.length})
-          </CardTitle>
-          <div className="flex flex-wrap gap-1.5">
-            {(["all", "matched", "needs_review", "ignored"] as const).map((status) => (
-              <Button
-                key={status}
-                size="sm"
-                variant={matchFilter === status ? "primary" : "secondary"}
-                onClick={() => setMatchFilter(status)}
-              >
-                {status === "all"
-                  ? "All"
-                  : status === "matched"
-                  ? "Matched"
-                  : status === "needs_review"
-                  ? "Needs Review"
-                  : "Ignored"}
-              </Button>
-            ))}
+        <CardHeader className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle>
+              Imported Tenders &amp; Match Explanations ({filteredTenders.length} of {tenders.length})
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+                <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <input
+                  type="text"
+                  value={tenderSearch}
+                  onChange={(e) => setTenderSearch(e.target.value)}
+                  placeholder="Filter bid, buyer, model..."
+                  className="bg-transparent text-xs focus:outline-none"
+                />
+              </div>
+              {(["all", "matched", "needs_review", "ignored"] as const).map((status) => (
+                <Button
+                  key={status}
+                  size="sm"
+                  variant={matchFilter === status ? "primary" : "secondary"}
+                  onClick={() => setMatchFilter(status)}
+                >
+                  {status === "all"
+                    ? "All"
+                    : status === "matched"
+                    ? "Matched"
+                    : status === "needs_review"
+                    ? "Needs Review"
+                    : "Ignored"}
+                </Button>
+              ))}
+              {filteredTenders.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    downloadCsvFile(
+                      "bidcommand-imported-tenders.csv",
+                      [
+                        "Portal",
+                        "Bid Number",
+                        "Title",
+                        "Buyer",
+                        "State",
+                        "Match Status",
+                        "Score %",
+                        "Models",
+                        "Est Value INR",
+                        "Closing (IST)",
+                      ],
+                      filteredTenders.map((t) => [
+                        t.portal_name,
+                        t.bid_number,
+                        t.title,
+                        t.buyer_name,
+                        t.state_code ?? "IN",
+                        t.match_status,
+                        t.match_score,
+                        (t.matched_products ?? []).join("; "),
+                        t.estimated_value_inr ?? "",
+                        formatIstDateTime(t.closing_at),
+                      ])
+                    )
+                  }
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export CSV</span>
+                </Button>
+              )}
+            </div>
           </div>
+
+          <SavedViewsBar
+            screenKey="intake_imported_tenders"
+            currentFilter={{ matchFilter, tenderSearch }}
+            onApplyFilter={(f) => {
+              setMatchFilter(
+                f.matchFilter === "matched" ||
+                  f.matchFilter === "needs_review" ||
+                  f.matchFilter === "ignored"
+                  ? f.matchFilter
+                  : "all"
+              );
+              setTenderSearch(typeof f.tenderSearch === "string" ? f.tenderSearch : "");
+            }}
+          />
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
           {filteredTenders.length === 0 ? (
