@@ -491,10 +491,18 @@ export function PipelineWorkspace() {
           {PIPELINE_STAGES.map((stage) => {
             const stageTenders = filteredTenders.filter((t) => t.stage === stage);
             const stat = stageSummary[stage];
+            const topAccent =
+              stage === "Won" || stage === "Go" || stage === "Submitted"
+                ? "border-t-[var(--status-go)]"
+                : stage === "Lost" || stage === "Skipped"
+                ? "border-t-[var(--status-nogo)]"
+                : stage === "Technical" || stage === "Financial"
+                ? "border-t-[var(--brand-gold)]"
+                : "border-t-[var(--brand-blue)]/75";
             return (
               <div
                 key={stage}
-                className="flex w-76 shrink-0 flex-col rounded-2xl border border-[var(--border-subtle)] border-t-4 border-t-[var(--brand-blue)]/70 bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
+                className={`flex w-76 shrink-0 flex-col rounded-2xl border border-[var(--border-subtle)] border-t-4 ${topAccent} bg-[var(--bg-surface)] shadow-[var(--shadow-card)]`}
               >
                 <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-2.5">
                   <div className="flex items-center gap-2">
@@ -521,7 +529,7 @@ export function PipelineWorkspace() {
                       return (
                         <div
                           key={t.id}
-                          className="flex flex-col gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs"
+                          className="flex flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--brand-blue)]/45 hover:shadow-xs"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1">
                             <span className="font-mono text-[11px] font-semibold text-[var(--text-secondary)]">

@@ -1123,6 +1123,17 @@ export function QualificationWorkbench() {
                   ) : (
                     <div className="mt-1 text-sm">No matching active YURAPC model found.</div>
                   )}
+                  {matrixEval.runnerUps && matrixEval.runnerUps.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2 text-[11px] text-[var(--text-secondary)]">
+                      <span className="font-semibold">Alternates:</span>
+                      {matrixEval.runnerUps.slice(0, 3).map((ru) => (
+                        <Badge key={ru.product.model_code} variant="neutral">
+                          <span className="font-mono">{ru.product.model_code}</span>
+                          <span>• {ru.score}%</span>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 

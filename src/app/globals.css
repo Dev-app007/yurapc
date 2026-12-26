@@ -227,6 +227,10 @@ textarea:focus-visible {
 }
 
 /* Subtle custom scrollbars for horizontal boards and dense tables */
+tbody tr {
+  transition: background-color 140ms ease;
+}
+
 *::-webkit-scrollbar {
   width: 7px;
   height: 7px;
