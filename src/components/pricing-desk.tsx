@@ -314,8 +314,8 @@ export function PricingDeskWorkspace() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Confidential Pricing Desk — Landed Cost, Margin Floor &amp; RA Strategy (Step 3.3)
+          <h1 className="text-reveal text-2xl font-extrabold tracking-tight">
+            <span className="text-gradient-brand">Confidential Pricing Desk</span> — Landed Cost &amp; RA Strategy
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Strictly visible to <strong>Leadership and Finance ONLY</strong>. Enforces margin floor

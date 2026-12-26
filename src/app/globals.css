@@ -19,6 +19,7 @@
   --status-fix-bg: #fffbeb;
   --status-nogo: #b91c1c;
   --status-nogo-bg: #fef2f2;
+  --pulse-rgb: 21 128 61;
   --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.03);
   --shadow-card-hover: 0 8px 20px -6px rgb(15 23 42 / 0.1), 0 2px 6px -2px rgb(15 23 42 / 0.04);
   --shadow-elevated: 0 10px 25px -5px rgb(15 23 42 / 0.08), 0 4px 10px -4px rgb(15 23 42 / 0.04);
@@ -41,6 +42,7 @@
   --status-fix-bg: #291e07;
   --status-nogo: #f87171;
   --status-nogo-bg: #2c1215;
+  --pulse-rgb: 74 222 128;
   --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.35), inset 0 1px 0 0 rgb(255 255 255 / 0.03);
   --shadow-card-hover: 0 12px 28px -8px rgb(0 0 0 / 0.55), inset 0 1px 0 0 rgb(255 255 255 / 0.06);
   --shadow-elevated: 0 16px 32px -8px rgb(0 0 0 / 0.6), inset 0 1px 0 0 rgb(255 255 255 / 0.04);
@@ -87,7 +89,7 @@ body {
 @keyframes fadeSlideUp {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -95,8 +97,119 @@ body {
   }
 }
 
+@keyframes textFocusIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(2.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes dialogSpringIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes liveBeacon {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--pulse-rgb) / 0.45);
+  }
+  65% {
+    box-shadow: 0 0 0 6px rgb(var(--pulse-rgb) / 0);
+  }
+}
+
+@keyframes brandTextShimmer {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
 .animate-surface-in {
-  animation: fadeSlideUp 0.22s ease-out both;
+  animation: fadeSlideUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-dialog-in {
+  animation: dialogSpringIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.text-reveal {
+  animation: textFocusIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.text-gradient-brand {
+  background-image: linear-gradient(
+    115deg,
+    var(--text-primary) 0%,
+    var(--brand-blue) 52%,
+    var(--brand-gold) 100%
+  );
+  background-size: 165% 165%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: brandTextShimmer 8s ease-in-out infinite;
+}
+
+.pulse-live-dot {
+  animation: liveBeacon 2.4s ease-out infinite;
+}
+
+.stagger-grid > * {
+  animation: fadeSlideUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stagger-grid > *:nth-child(1) {
+  animation-delay: 20ms;
+}
+
+.stagger-grid > *:nth-child(2) {
+  animation-delay: 75ms;
+}
+
+.stagger-grid > *:nth-child(3) {
+  animation-delay: 130ms;
+}
+
+.stagger-grid > *:nth-child(4) {
+  animation-delay: 185ms;
+}
+
+.stagger-grid > *:nth-child(5) {
+  animation-delay: 240ms;
+}
+
+.stagger-grid > *:nth-child(6) {
+  animation-delay: 295ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-surface-in,
+  .animate-dialog-in,
+  .text-reveal,
+  .text-gradient-brand,
+  .pulse-live-dot,
+  .stagger-grid > * {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+  }
 }
 
 /* Subtle custom scrollbars for horizontal boards and dense tables */

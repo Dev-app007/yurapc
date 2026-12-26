@@ -96,8 +96,9 @@ export function LeadershipDashboard() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Leadership Executive Dashboard (Step 4.3)
+          <h1 className="text-reveal text-2xl font-extrabold tracking-tight">
+            <span className="text-gradient-brand">Leadership Executive Dashboard</span>{" "}
+            <span className="text-base font-semibold text-[var(--text-secondary)]">(Step 4.3)</span>
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Pipeline value in <strong>INR Lakh / Crore</strong>, technical pass rate, win rate,
@@ -126,7 +127,7 @@ export function LeadershipDashboard() {
       )}
 
       {/* Primary Executive KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="stagger-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
             <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">

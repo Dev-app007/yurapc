@@ -225,8 +225,9 @@ export function RivalsExplorer() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Rivals &amp; Published Bid Results Explorer (Step 4.1)
+          <h1 className="text-reveal text-2xl font-extrabold tracking-tight">
+            <span className="text-gradient-brand">Rivals &amp; Published Bid Intelligence</span>{" "}
+            <span className="text-base font-semibold text-[var(--text-secondary)]">(Step 4.1)</span>
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Track rival pass rates, wins, % gap to L1, buyers, states, models, and disqualification

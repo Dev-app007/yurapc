@@ -99,11 +99,11 @@ export default function LoginPage() {
         </div>
       </div>
 
-      <Card className="shadow-[var(--shadow-elevated)]">
+      <Card className="animate-surface-in shadow-[var(--shadow-elevated)]">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2 text-lg font-bold">
             <KeyRound className="h-4 w-4 text-[var(--brand-blue)]" />
-            Sign In to BidCommand
+            <span className="text-gradient-brand">Sign In to BidCommand</span>
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">

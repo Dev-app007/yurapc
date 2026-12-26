@@ -309,7 +309,7 @@ export function AppShell({
                   <span className="flex items-center gap-2.5 truncate">
                     <Icon
                       className={cn(
-                        "h-4 w-4 shrink-0 transition-transform duration-150",
+                        "h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105",
                         isActive ? "text-white" : "text-[var(--text-secondary)] group-hover:text-[var(--brand-blue)]"
                       )}
                     />
@@ -344,13 +344,13 @@ export function AppShell({
         {/* Desktop Left Navigation */}
         <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 lg:sticky lg:top-0 lg:flex lg:h-screen">
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-[#e5a910] bg-[#0f172a] text-sm font-extrabold tracking-tight">
+            <Link href="/" className="group flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#e5a910] bg-[#0f172a] text-sm font-extrabold tracking-tight shadow-xs transition-transform duration-200 group-hover:scale-105">
                 <span className="text-[#4c8df6]">Y</span>
                 <span className="text-[#f5c518]">P</span>
               </div>
               <div>
-                <p className="text-sm font-bold leading-tight">BidCommand</p>
+                <p className="text-sm font-bold leading-tight tracking-tight">BidCommand</p>
                 <p className="text-[11px] font-medium text-[var(--text-secondary)]">
                   YURAPC • Mumbai
                 </p>
@@ -420,7 +420,7 @@ export function AppShell({
 
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="neutral" title="All dates displayed in Indian Standard Time">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-go)]" />
+                <span className="pulse-live-dot h-2 w-2 rounded-full bg-[var(--status-go)]" />
                 <Clock className="h-3.5 w-3.5" />
                 <span className="tabular-nums">{istNow}</span>
               </Badge>
@@ -509,13 +509,15 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 animate-surface-in">{children}</main>
+          <main key={pathname} className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 animate-surface-in">
+            {children}
+          </main>
         </div>
       </div>
 
       {commandOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 p-4 pt-20 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 p-4 pt-20 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-label="Command Search"
@@ -523,7 +525,7 @@ export function AppShell({
             if (e.target === e.currentTarget) setCommandOpen(false);
           }}
         >
-          <div className="w-full max-w-lg overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl">
+          <div className="animate-dialog-in w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)]">
             <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
               <Search className="h-4 w-4 text-[var(--text-secondary)]" />
               <input

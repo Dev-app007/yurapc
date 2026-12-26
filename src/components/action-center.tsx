@@ -182,18 +182,22 @@ export function ActionCenterDashboard() {
       )}
 
       {/* Executive Command Header */}
-      <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-gradient-to-br from-[var(--bg-surface)] via-[var(--bg-surface)] to-[var(--brand-blue)]/[0.04] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
+      <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-gradient-to-br from-[var(--bg-surface)] via-[var(--bg-surface)] to-[var(--brand-blue)]/[0.06] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight">Home — Bid Command Center</h1>
+            <h1 className="text-reveal text-2xl font-extrabold tracking-tight">
+              Home — <span className="text-gradient-brand">Bid Command Center</span>
+            </h1>
             <Badge variant="go">
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span className="pulse-live-dot h-2 w-2 rounded-full bg-[var(--status-go)]" />
               <span>Production Workspace</span>
             </Badge>
           </div>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Real-time operational cockpit for YURAPC: <strong>What closes soon</strong>,{" "}
-            <strong>what is blocked</strong>, and <strong>who must act</strong>.
+          <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+            Real-time operational cockpit for YURAPC:{" "}
+            <strong className="text-[var(--text-primary)]">What closes soon</strong>,{" "}
+            <strong className="text-[var(--text-primary)]">what is blocked</strong>, and{" "}
+            <strong className="text-[var(--text-primary)]">who must act</strong>.
           </p>
         </div>
 
@@ -231,7 +235,7 @@ export function ActionCenterDashboard() {
       )}
 
       {/* Three Core Action Columns */}
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="stagger-grid grid gap-5 lg:grid-cols-3">
         {/* 1. What Closes Soon */}
         <Card>
           <CardHeader>
@@ -254,7 +258,7 @@ export function ActionCenterDashboard() {
                   <Link
                     key={t.id}
                     href={`/workspace/qualification?tenderId=${t.id}`}
-                    className="block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--brand-blue)] hover:shadow-[var(--shadow-card)]"
+                    className="group block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--brand-blue)] hover:shadow-[var(--shadow-card-hover)]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Badge
