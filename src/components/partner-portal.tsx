@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Clock,
@@ -9,6 +9,7 @@ import {
   Handshake,
   Lock,
   Plus,
+  Search,
   ShieldAlert,
   ShieldCheck,
   XCircle,
@@ -17,6 +18,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { WorkspaceHero } from "@/components/ui/workspace-hero";
@@ -59,6 +61,23 @@ export function PartnerPortalWorkspace() {
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [dealSearch, setDealSearch] = useState("");
+  const [dealStatusFilter, setDealStatusFilter] = useState("ALL");
+
+  const filteredDeals = useMemo(() => {
+    const q = dealSearch.trim().toLowerCase();
+    return deals.filter((d) => {
+      if (dealStatusFilter !== "ALL" && d.deal_status !== dealStatusFilter) return false;
+      if (!q) return true;
+      return (
+        d.bid_number.toLowerCase().includes(q) ||
+        d.tender_title.toLowerCase().includes(q) ||
+        d.buyer_name.toLowerCase().includes(q) ||
+        d.model_code.toLowerCase().includes(q) ||
+        (d.partner_name ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [deals, dealSearch, dealStatusFilter]);
 
   const applyData = useCallback((data: Record<string, unknown>) => {
     setNeedsPhase3Sql(Boolean(data.needsPhase3Sql));
@@ -232,7 +251,7 @@ export function PartnerPortalWorkspace() {
                 downloadCsvFile(
                   "bidcommand-si-deals.csv",
                   ["Portal", "Bid Number", "Title", "Buyer", "State", "Model", "Qty", "Status", "Closing (IST)"],
-                  deals.map((d) => [
+                  filteredDeals.map((d) => [
                     d.portal_name,
                     d.bid_number,
                     d.tender_title,
@@ -515,25 +534,69 @@ export function PartnerPortalWorkspace() {
 
       {/* Registered Deals & MAF List */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-[var(--brand-blue)]" />
-            {isSiPartner
-              ? `Your Organisation's Registered Deals & MAFs (${deals.length})`
-              : `All SI Partner Deal Registrations & MAF SLA Queue (${deals.length})`}
-          </CardTitle>
+        <CardHeader className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-[var(--brand-blue)]" />
+              {isSiPartner
+                ? `Your Organisation's Registered Deals & MAFs (${filteredDeals.length} of ${deals.length})`
+                : `All SI Partner Deal Registrations & MAF SLA Queue (${filteredDeals.length} of ${deals.length})`}
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+                <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <input
+                  type="text"
+                  value={dealSearch}
+                  onChange={(e) => setDealSearch(e.target.value)}
+                  placeholder="Filter bid, buyer, model..."
+                  className="bg-transparent text-xs focus:outline-none"
+                />
+              </div>
+              <select
+                aria-label="Filter deal status"
+                value={dealStatusFilter}
+                onChange={(e) => setDealStatusFilter(e.target.value)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="REGISTERED">REGISTERED</option>
+                <option value="MAF_REQUESTED">MAF_REQUESTED</option>
+                <option value="MAF_APPROVED">MAF_APPROVED</option>
+                <option value="DECLINED">DECLINED</option>
+              </select>
+            </div>
+          </div>
+          <SavedViewsBar
+            screenKey="partner_deals"
+            currentFilter={{ dealSearch, dealStatusFilter }}
+            onApplyFilter={(f) => {
+              setDealSearch(typeof f.dealSearch === "string" ? f.dealSearch : "");
+              setDealStatusFilter(
+                typeof f.dealStatusFilter === "string" ? f.dealStatusFilter : "ALL"
+              );
+            }}
+          />
         </CardHeader>
         <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
-          {deals.length === 0 ? (
+          {filteredDeals.length === 0 ? (
             <div className="p-6">
               <EmptyState
                 icon={Handshake}
-                title="No Partner Deals Registered Yet"
-                description="Register a deal above or onboard an authorised SI Partner to manage OEM Authorisation (MAF) SLAs with zero commercial price coordination."
+                title={
+                  deals.length === 0
+                    ? "No Partner Deals Registered Yet"
+                    : "No Matching Partner Deals"
+                }
+                description={
+                  deals.length === 0
+                    ? "Register a deal above or onboard an authorised SI Partner to manage OEM Authorisation (MAF) SLAs with zero commercial price coordination."
+                    : "Adjust or reset your search or status filter above to see all registered deals."
+                }
               />
             </div>
           ) : (
-            deals.map((deal) => (
+            filteredDeals.map((deal) => (
               <div key={deal.id} className="flex flex-col gap-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex flex-col gap-1">

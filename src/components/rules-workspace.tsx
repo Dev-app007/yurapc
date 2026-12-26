@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Save,
   Scale,
+  Search,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { downloadCsvFile } from "@/lib/csv-download";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { DEFAULT_ELIGIBILITY_RULES, type EligibilityRuleRecord } from "@/lib/qualification";
@@ -37,6 +39,22 @@ export function RulesWorkspace() {
   const [draftConfigs, setDraftConfigs] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [rejSearch, setRejSearch] = useState("");
+  const [rejStatusFilter, setRejStatusFilter] = useState("ALL");
+
+  const filteredRejections = useMemo(() => {
+    const q = rejSearch.trim().toLowerCase();
+    return rejections.filter((r) => {
+      if (rejStatusFilter !== "ALL" && r.approval_status !== rejStatusFilter) return false;
+      if (!q) return true;
+      return (
+        r.bidder_name.toLowerCase().includes(q) ||
+        r.bid_number.toLowerCase().includes(q) ||
+        r.rejection_reason.toLowerCase().includes(q) ||
+        r.rule_category.toLowerCase().includes(q)
+      );
+    });
+  }, [rejections, rejSearch, rejStatusFilter]);
 
   const loadRules = useCallback(async () => {
     const res = await fetch("/api/eligibility-rules");
@@ -368,28 +386,92 @@ export function RulesWorkspace() {
       </div>
 
       <Card>
-        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-            <span>
-              Disqualification &amp; Rejection Library ({rejections.length} Learned Cases)
-            </span>
-            <Badge variant="gold">
-              <span>Human Approval Required Before Rule Update</span>
-            </Badge>
-          </CardTitle>
-          {canEditRules && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={savingKey === "sync"}
-              onClick={handleSyncFromResults}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
+        <CardHeader className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
               <span>
-                {savingKey === "sync" ? "Syncing..." : "Sync Disqualifications from Results"}
+                Disqualification &amp; Rejection Library ({filteredRejections.length} of{" "}
+                {rejections.length} Learned Cases)
               </span>
-            </Button>
-          )}
+              <Badge variant="gold">
+                <span>Human Approval Required Before Rule Update</span>
+              </Badge>
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              {rejections.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    downloadCsvFile(
+                      "bidcommand-rejection-library.csv",
+                      ["Portal", "Bid Number", "Bidder", "Category", "Status", "Proposed Rule", "Rejection Reason"],
+                      filteredRejections.map((r) => [
+                        r.portal_name,
+                        r.bid_number,
+                        r.bidder_name,
+                        r.rule_category,
+                        r.approval_status,
+                        r.proposed_rule_key ?? "",
+                        r.rejection_reason,
+                      ])
+                    )
+                  }
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export CSV</span>
+                </Button>
+              )}
+              {canEditRules && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={savingKey === "sync"}
+                  onClick={handleSyncFromResults}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>
+                    {savingKey === "sync" ? "Syncing..." : "Sync Disqualifications from Results"}
+                  </span>
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+              <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <input
+                type="text"
+                value={rejSearch}
+                onChange={(e) => setRejSearch(e.target.value)}
+                placeholder="Filter bidder, category, reason..."
+                className="bg-transparent text-xs focus:outline-none"
+              />
+            </div>
+            <select
+              aria-label="Filter rejection approval status"
+              value={rejStatusFilter}
+              onChange={(e) => setRejStatusFilter(e.target.value)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="ALL">All Review Statuses</option>
+              <option value="PENDING_REVIEW">PENDING_REVIEW</option>
+              <option value="HUMAN_APPROVED">HUMAN_APPROVED</option>
+              <option value="DISMISSED">DISMISSED</option>
+            </select>
+          </div>
+
+          <SavedViewsBar
+            screenKey="rules_rejections"
+            currentFilter={{ rejSearch, rejStatusFilter }}
+            onApplyFilter={(f) => {
+              setRejSearch(typeof f.rejSearch === "string" ? f.rejSearch : "");
+              setRejStatusFilter(
+                typeof f.rejStatusFilter === "string" ? f.rejStatusFilter : "ALL"
+              );
+            }}
+          />
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-xs text-[var(--text-secondary)]">
@@ -398,17 +480,25 @@ export function RulesWorkspace() {
             human clicks <strong>Approve &amp; Apply Rule Update</strong>.
           </p>
 
-          {rejections.length === 0 ? (
+          {filteredRejections.length === 0 ? (
             <EmptyState
               icon={Scale}
-              title="No Disqualification Cases Queued for Review"
-              description="Scan your published GeM/CPPP results to pull YURATECH and competitor technical disqualifications into this review queue without modifying any active rule."
-              actionLabel={canEditRules ? "Sync Disqualifications from Results" : undefined}
-              onAction={canEditRules ? handleSyncFromResults : undefined}
+              title={
+                rejections.length === 0
+                  ? "No Disqualification Cases Queued for Review"
+                  : "No Matching Rejection Cases"
+              }
+              description={
+                rejections.length === 0
+                  ? "Scan your published GeM/CPPP results to pull YURATECH and competitor technical disqualifications into this review queue without modifying any active rule."
+                  : "Adjust or clear the search or status filter above to see all learned cases."
+              }
+              actionLabel={rejections.length === 0 && canEditRules ? "Sync Disqualifications from Results" : undefined}
+              onAction={rejections.length === 0 && canEditRules ? handleSyncFromResults : undefined}
             />
           ) : (
             <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
-            {rejections.map((rej) => (
+            {filteredRejections.map((rej) => (
               <div
                 key={rej.id}
                 className="flex flex-col justify-between gap-3 p-3 sm:flex-row sm:items-center"
