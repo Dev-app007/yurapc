@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FileCheck2,
   Lock,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Upload,
@@ -32,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { WorkspaceHero } from "@/components/ui/workspace-hero";
 
 function subscribeMinute(onChange: () => void) {
@@ -82,6 +84,12 @@ export function CatalogueVaultWorkspace() {
   const [prodSpecStatus, setProdSpecStatus] = useState<"DRAFT" | "VERIFIED">("DRAFT");
 
   const [familyFilter, setFamilyFilter] = useState<string>("All");
+  const [productSearch, setProductSearch] = useState("");
+  const [miiFilter, setMiiFilter] = useState<"ALL" | "MII_ONLY" | "NON_MII">("ALL");
+  const [certSearch, setCertSearch] = useState("");
+  const [certStatusFilter, setCertStatusFilter] = useState<
+    "ALL" | "VERIFIED" | "UNVERIFIED" | "EXPIRING"
+  >("ALL");
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ tone: "go" | "nogo"; text: string } | null>(null);
 
@@ -146,10 +154,43 @@ export function CatalogueVaultWorkspace() {
     [products]
   );
 
+  const filteredCertificates = useMemo(() => {
+    const q = certSearch.trim().toLowerCase();
+    return certEvaluations.filter(({ cert, eval: ev }) => {
+      if (certStatusFilter === "VERIFIED" && ev.effectiveStatus !== "VERIFIED") return false;
+      if (certStatusFilter === "UNVERIFIED" && ev.effectiveStatus === "VERIFIED") return false;
+      if (
+        certStatusFilter === "EXPIRING" &&
+        ev.warningLevel !== "expiring_30d" &&
+        ev.warningLevel !== "expiring_60d" &&
+        ev.effectiveStatus !== "EXPIRED"
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        cert.cert_name.toLowerCase().includes(q) ||
+        cert.cert_code.toLowerCase().includes(q) ||
+        (cert.issuing_body ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [certEvaluations, certSearch, certStatusFilter]);
+
   const filteredProducts = useMemo(() => {
-    if (familyFilter === "All") return products;
-    return products.filter((p) => p.family_name === familyFilter);
-  }, [products, familyFilter]);
+    const q = productSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      if (familyFilter !== "All" && p.family_name !== familyFilter) return false;
+      if (miiFilter === "MII_ONLY" && !p.make_in_india_claimed) return false;
+      if (miiFilter === "NON_MII" && p.make_in_india_claimed) return false;
+      if (!q) return true;
+      return (
+        p.model_code.toLowerCase().includes(q) ||
+        p.family_name.toLowerCase().includes(q) ||
+        (p.cpu_platform ?? "").toLowerCase().includes(q) ||
+        (p.form_factor ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [products, familyFilter, productSearch, miiFilter]);
 
   if (role === "si_partner") {
     return (
@@ -516,33 +557,81 @@ export function CatalogueVaultWorkspace() {
 
           {/* 10 Compliance Certificates Grid */}
           <Card>
-            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle>
-                Compliance Certificates ({verifiedCount}/{certificates.length} Verified)
-              </CardTitle>
-              <div className="flex items-center gap-3">
-                <div className="h-2 w-36 overflow-hidden rounded-full bg-[var(--bg-muted)]">
-                  <div
-                    className="h-full rounded-full bg-[var(--status-go)] transition-all duration-500"
-                    style={{
-                      width: `${
-                        certificates.length > 0
-                          ? Math.round((verifiedCount / certificates.length) * 100)
-                          : 0
-                      }%`,
-                    }}
-                  />
+            <CardHeader className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <CardTitle>
+                  Compliance Certificates ({verifiedCount}/{certificates.length} Verified)
+                </CardTitle>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+                    <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                    <input
+                      type="text"
+                      value={certSearch}
+                      onChange={(e) => setCertSearch(e.target.value)}
+                      placeholder="Filter certificate, BIS, ISO..."
+                      className="bg-transparent text-xs focus:outline-none"
+                    />
+                  </div>
+                  <select
+                    aria-label="Filter certificate status"
+                    value={certStatusFilter}
+                    onChange={(e) =>
+                      setCertStatusFilter(
+                        e.target.value as "ALL" | "VERIFIED" | "UNVERIFIED" | "EXPIRING"
+                      )
+                    }
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="VERIFIED">Verified Only</option>
+                    <option value="UNVERIFIED">Unverified / Pending</option>
+                    <option value="EXPIRING">Expiring &lt;60d / Expired</option>
+                  </select>
+                  <div className="flex items-center gap-2 pl-1">
+                    <div className="h-2 w-28 overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--status-go)] transition-all duration-500"
+                        style={{
+                          width: `${
+                            certificates.length > 0
+                              ? Math.round((verifiedCount / certificates.length) * 100)
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                    <span className="tabular-nums font-mono text-xs font-semibold text-[var(--text-secondary)]">
+                      {certificates.length > 0
+                        ? Math.round((verifiedCount / certificates.length) * 100)
+                        : 0}
+                      %
+                    </span>
+                  </div>
                 </div>
-                <span className="tabular-nums font-mono text-xs font-semibold text-[var(--text-secondary)]">
-                  {certificates.length > 0
-                    ? Math.round((verifiedCount / certificates.length) * 100)
-                    : 0}
-                  %
-                </span>
               </div>
+              <SavedViewsBar
+                screenKey="vault_certificates"
+                currentFilter={{ certSearch, certStatusFilter }}
+                onApplyFilter={(f) => {
+                  setCertSearch(typeof f.certSearch === "string" ? f.certSearch : "");
+                  setCertStatusFilter(
+                    f.certStatusFilter === "VERIFIED" ||
+                      f.certStatusFilter === "UNVERIFIED" ||
+                      f.certStatusFilter === "EXPIRING"
+                      ? f.certStatusFilter
+                      : "ALL"
+                  );
+                }}
+              />
             </CardHeader>
             <CardContent className="grid gap-3 md:grid-cols-2">
-              {certEvaluations.map(({ cert, eval: ev }) => (
+              {filteredCertificates.length === 0 ? (
+                <p className="py-6 text-center text-xs text-[var(--text-secondary)] md:col-span-2">
+                  No certificates match the active filter.
+                </p>
+              ) : null}
+              {filteredCertificates.map(({ cert, eval: ev }) => (
                 <div
                   key={cert.cert_code}
                   className={`flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-subtle)] border-l-4 bg-[var(--bg-canvas)] p-4 transition-all duration-150 hover:shadow-[var(--shadow-card)] ${
@@ -723,18 +812,62 @@ export function CatalogueVaultWorkspace() {
       ) : (
         /* Product Catalogue Tab */
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-1.5">
-            {families.map((fam) => (
-              <Button
-                key={fam}
-                size="sm"
-                variant={familyFilter === fam ? "primary" : "secondary"}
-                onClick={() => setFamilyFilter(fam)}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {families.map((fam) => (
+                <Button
+                  key={fam}
+                  size="sm"
+                  variant={familyFilter === fam ? "primary" : "secondary"}
+                  onClick={() => setFamilyFilter(fam)}
+                >
+                  {fam}
+                </Button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm">
+                <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Search model, CPU, form factor..."
+                  className="bg-transparent text-xs focus:outline-none"
+                />
+              </div>
+              <select
+                aria-label="Filter Make in India status"
+                value={miiFilter}
+                onChange={(e) =>
+                  setMiiFilter(e.target.value as "ALL" | "MII_ONLY" | "NON_MII")
+                }
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
               >
-                {fam}
-              </Button>
-            ))}
+                <option value="ALL">All MII Statuses</option>
+                <option value="MII_ONLY">Make in India Claimed</option>
+                <option value="NON_MII">Non-MII (e.g. YT100)</option>
+              </select>
+            </div>
           </div>
+
+          <SavedViewsBar
+            screenKey="vault_catalogue"
+            currentFilter={{ familyFilter, productSearch, miiFilter }}
+            onApplyFilter={(f) => {
+              setFamilyFilter(typeof f.familyFilter === "string" ? f.familyFilter : "All");
+              setProductSearch(typeof f.productSearch === "string" ? f.productSearch : "");
+              setMiiFilter(
+                f.miiFilter === "MII_ONLY" || f.miiFilter === "NON_MII" ? f.miiFilter : "ALL"
+              );
+            }}
+          />
+
+          {filteredProducts.length === 0 && (
+            <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-secondary)]">
+              No YURAPC models match the active search/filter.
+            </p>
+          )}
 
           <div className="grid gap-3 md:grid-cols-2">
             {filteredProducts.map((prod) => (

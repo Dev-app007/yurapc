@@ -21,6 +21,7 @@ import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { WorkspaceHero } from "@/components/ui/workspace-hero";
+import { downloadCsvFile } from "@/lib/csv-download";
 import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
 import {
   aggregateBuyerInsights,
@@ -573,19 +574,51 @@ export function RivalsExplorer() {
             <form onSubmit={handleImport} className="flex flex-col gap-3">
               {importMode === "csv" ? (
                 <div className="flex flex-col gap-2">
-                  <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-muted)]">
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Choose Published Results .csv File</span>
-                    <input
-                      type="file"
-                      accept=".csv,text/csv"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (file) setCsvText(await file.text());
-                      }}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-muted)]">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Choose Published Results .csv File</span>
+                      <input
+                        type="file"
+                        accept=".csv,text/csv"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (file) setCsvText(await file.text());
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        downloadCsvFile(
+                          "bidcommand-published-results-template.csv",
+                          [
+                            "portal_name",
+                            "bid_number",
+                            "tender_title",
+                            "buyer_name",
+                            "state_code",
+                            "model_family",
+                            "bidder_name",
+                            "technical_qualified",
+                            "rank_position",
+                            "unit_price",
+                            "l1_price",
+                            "won_contract",
+                            "rejection_reason",
+                            "result_date",
+                          ],
+                          []
+                        )
+                      }
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download Empty CSV Template</span>
+                    </Button>
+                  </div>
                   <textarea
                     rows={4}
                     value={csvText}
