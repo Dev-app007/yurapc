@@ -87,9 +87,21 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: extErr.message }, { status: 500 });
   }
 
+  let docQuery = admin
+    .from("tender_documents")
+    .select("id, tender_id, doc_kind, file_name, storage_path, page_count, created_at")
+    .order("created_at", { ascending: false })
+    .limit(25);
+
+  if (tenderId && Number.isFinite(tenderId)) {
+    docQuery = docQuery.eq("tender_id", tenderId);
+  }
+  const { data: storedDocs } = await docQuery;
+
   return NextResponse.json({
     needsPhase2Sql,
     tenders: tenders ?? [],
+    documents: storedDocs ?? [],
     extractions: needsPhase2Sql ? [] : (extractions ?? []),
     aiLogs: logs ?? [],
     aiEngines: (engines ?? []).map((row) => ({

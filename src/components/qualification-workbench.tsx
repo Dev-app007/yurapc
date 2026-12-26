@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Cpu,
   Download,
+  ExternalLink,
   FileSearch,
   FileText,
   Flag,
@@ -89,6 +90,18 @@ export function QualificationWorkbench() {
     Number.isFinite(initialQueryTenderId) && initialQueryTenderId > 0 ? initialQueryTenderId : ""
   );
   const [extractions, setExtractions] = useState<ExtractionRow[]>([]);
+  const [tenderDocuments, setTenderDocuments] = useState<
+    Array<{
+      id: number;
+      tender_id: number;
+      doc_kind: string;
+      file_name: string;
+      storage_path: string;
+      page_count: number | null;
+      created_at: string;
+    }>
+  >([]);
+  const [openingDocId, setOpeningDocId] = useState<number | null>(null);
   const [aiLogs, setAiLogs] = useState<Array<Record<string, unknown>>>([]);
   const [latestAttempts, setLatestAttempts] = useState<AttemptTraceItem[]>([]);
   const [pythonWorker, setPythonWorker] = useState<{ status: "online" | "offline"; url: string }>({
@@ -134,6 +147,19 @@ export function QualificationWorkbench() {
         ? (data.extractions as ExtractionRow[])
         : [];
       setExtractions(nextExtractions);
+      setTenderDocuments(
+        Array.isArray(data.documents)
+          ? (data.documents as Array<{
+              id: number;
+              tender_id: number;
+              doc_kind: string;
+              file_name: string;
+              storage_path: string;
+              page_count: number | null;
+              created_at: string;
+            }>)
+          : []
+      );
       setAiLogs(
         Array.isArray(data.aiLogs) ? (data.aiLogs as Array<Record<string, unknown>>) : []
       );
@@ -774,6 +800,48 @@ export function QualificationWorkbench() {
           {inputMode === "stored" && (
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs text-[var(--text-secondary)]">
               Reads the latest bid PDF already uploaded for the selected tender from private Supabase Storage and extracts cited requirements via OCR + Free AI.
+            </div>
+          )}
+
+          {tenderDocuments.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs">
+              <span className="font-semibold text-[var(--text-secondary)]">
+                Stored Bid PDFs ({tenderDocuments.length}):
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {tenderDocuments.slice(0, 4).map((doc) => (
+                  <Button
+                    key={doc.id}
+                    size="sm"
+                    variant="secondary"
+                    disabled={openingDocId === doc.id}
+                    onClick={async () => {
+                      setOpeningDocId(doc.id);
+                      setErrorBanner(null);
+                      try {
+                        const res = await fetch(
+                          `/api/storage/signed-url?bucket=tender-documents&path=${encodeURIComponent(
+                            doc.storage_path
+                          )}`
+                        );
+                        const json = await res.json().catch(() => ({}));
+                        if (!res.ok || !json.signedUrl) {
+                          setErrorBanner(json.error ?? "Could not open stored PDF.");
+                          return;
+                        }
+                        window.open(json.signedUrl, "_blank", "noopener,noreferrer");
+                      } finally {
+                        setOpeningDocId(null);
+                      }
+                    }}
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>
+                      {openingDocId === doc.id ? "Opening..." : `Open ${doc.file_name}`}
+                    </span>
+                  </Button>
+                ))}
+              </div>
             </div>
           )}
 
