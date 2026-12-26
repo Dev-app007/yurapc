@@ -40,6 +40,27 @@ export function formatIstDateTime(input: Date | string | number): string {
 }
 
 /**
+ * Format an ISO/Date timestamp into `YYYY-MM-DD HH:mm` in strict IST for form inputs.
+ */
+export function formatIstInputDateTime(input: Date | string | number): string {
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: IST_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+}
+
+/**
  * Format a date in IST without time, e.g. `25 Dec 2026`.
  */
 export function formatIstDateOnly(input: Date | string | number): string {

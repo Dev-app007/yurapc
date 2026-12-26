@@ -1,3 +1,4 @@
+import { formatIstInputDateTime } from "./formatters";
 import type { SourceType } from "./sources";
 
 export interface NormalizedTenderInput {
@@ -410,16 +411,63 @@ export function deduplicateTenderBatch(
   return { uniqueToInsert, duplicatesSkipped };
 }
 
-/**
- * Extract structured tender fields from a forwarded alert email (subject + body).
- */
-export function parseAlertEmail(subject: string, body: string): EmailParseResult {
-  const combined = `${subject}\n${body}`;
-  const notes: string[] = [];
+const INDIAN_STATE_NAME_TO_CODE: Record<string, string> = {
+  maharashtra: "MH",
+  delhi: "DL",
+  "new delhi": "DL",
+  karnataka: "KA",
+  telangana: "TG",
+  "tamil nadu": "TN",
+  gujarat: "GJ",
+  "uttar pradesh": "UP",
+  assam: "AS",
+  "west bengal": "WB",
+  rajasthan: "RJ",
+  "madhya pradesh": "MP",
+  kerala: "KL",
+  odisha: "OD",
+  punjab: "PB",
+  haryana: "HR",
+  bihar: "BR",
+  jharkhand: "JH",
+  chhattisgarh: "CG",
+  uttarakhand: "UK",
+  "andhra pradesh": "AP",
+  "himachal pradesh": "HP",
+  goa: "GA",
+  chandigarh: "CH",
+};
 
-  // Portal detection
-  let portalName = "Email Alert";
-  if (/\bGeM\b|gem\.gov\.in/i.test(combined)) {
+export function normalizeIndianStateCode(raw?: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim();
+  if (!cleaned) return null;
+  const twoLetter = cleaned.match(/\b([A-Z]{2})\b/);
+  if (twoLetter && Object.values(INDIAN_STATE_NAME_TO_CODE).includes(twoLetter[1])) {
+    return twoLetter[1];
+  }
+  const lower = cleaned.toLowerCase();
+  for (const [stateName, code] of Object.entries(INDIAN_STATE_NAME_TO_CODE)) {
+    if (lower.includes(stateName)) {
+      return code;
+    }
+  }
+  if (/^[A-Za-z]{2}$/.test(cleaned)) {
+    return cleaned.toUpperCase();
+  }
+  return null;
+}
+
+function detectPortalAndBidHints(combined: string): {
+  portalName: string | null;
+  bidNumber: string | null;
+  buyerName: string | null;
+  stateCode: string | null;
+  notes: string[];
+} {
+  const notes: string[] = [];
+  let portalName: string | null = null;
+  if (/\bGeM\b|gem\.gov\.in|government e[- ]marketplace/i.test(combined)) {
     portalName = "GeM";
     notes.push("Detected portal: GeM");
   } else if (/\bCPPP\b|eprocure\.gov\.in/i.test(combined)) {
@@ -430,20 +478,19 @@ export function parseAlertEmail(subject: string, body: string): EmailParseResult
     notes.push("Detected portal: Maharashtra eTenders");
   } else {
     const explicitPortal = combined.match(/Portal\s*:\s*([^\n\r]+)/i);
-    if (explicitPortal) {
+    if (explicitPortal?.[1]?.trim()) {
       portalName = explicitPortal[1].trim();
       notes.push(`Detected portal header: ${portalName}`);
     }
   }
 
-  // Bid / Tender Number extraction
   const bidPatterns = [
     /(?:Bid\s*(?:No\.?|Number)|Tender\s*(?:ID|Ref|No\.?))\s*[:#-]\s*([A-Za-z0-9/_-]{4,})/i,
     /(GEM\/\d{4}\/[A-Z]\/\d+)/i,
     /(SAMPLE-[A-Z0-9-]+)/i,
     /(\d{4}_[A-Z0-9_]{5,})/,
   ];
-  let bidNumber = "";
+  let bidNumber: string | null = null;
   for (const rx of bidPatterns) {
     const match = combined.match(rx);
     if (match?.[1]) {
@@ -453,11 +500,32 @@ export function parseAlertEmail(subject: string, body: string): EmailParseResult
     }
   }
 
-  // Buyer & State & Category
-  const buyerMatch = combined.match(/(?:Buyer|Organisation|Organization|Department)\s*:\s*([^\n\r]+)/i);
-  const buyerName = buyerMatch?.[1]?.trim() || "Unspecified Buyer (Verify)";
+  const buyerMatch = combined.match(
+    /(?:Buyer|Organisation\s*Name|Organization\s*Name|Organisation|Organization|Department\s*Name|Department|Ministry)\s*[:\-]\s*([^\n\r]{3,100})/i
+  );
+  const buyerName = buyerMatch?.[1]?.trim() || null;
+
+  const stateLineMatch = combined.match(
+    /(?:Ministry\s*\/\s*State\s*Name|State\s*Name|State)\s*[:\-]\s*([^\n\r]{2,40})/i
+  );
+  const stateCode =
+    normalizeIndianStateCode(stateLineMatch?.[1]) ?? normalizeIndianStateCode(combined);
+
+  return { portalName, bidNumber, buyerName, stateCode, notes };
+}
+
+/**
+ * Extract structured tender fields from a forwarded alert email (subject + body).
+ */
+export function parseAlertEmail(subject: string, body: string): EmailParseResult {
+  const combined = `${subject}\n${body}`;
+  const baseHints = detectPortalAndBidHints(combined);
+  const notes = [...baseHints.notes];
+  const portalName = baseHints.portalName ?? "Email Alert";
+  const bidNumber = baseHints.bidNumber ?? "";
+  const buyerName = baseHints.buyerName ?? "Unspecified Buyer (Verify)";
   const stateMatch = combined.match(/State\s*:\s*([A-Za-z\s]{2,30})/i);
-  const stateCode = stateMatch?.[1]?.trim() || null;
+  const stateCode = baseHints.stateCode ?? (stateMatch?.[1]?.trim() || null);
   const categoryMatch = combined.match(/Category\s*:\s*([^\n\r]+)/i);
   const category = categoryMatch?.[1]?.trim() || null;
 
@@ -505,22 +573,29 @@ export function parseAlertEmail(subject: string, body: string): EmailParseResult
 export function extractDigitalPdfHints(rawTextUtf8OrLatin1: string): {
   detectedBidNumber: string | null;
   detectedPortal: string | null;
+  detectedBuyer: string | null;
+  detectedStateCode: string | null;
+  detectedValueInr: number | null;
   detectedClosingIso: string | null;
+  detectedClosingIst: string | null;
 } {
-  const gemMatch = rawTextUtf8OrLatin1.match(/(GEM\/\d{4}\/[A-Z]\/\d+|SAMPLE-[A-Z0-9-]+)/i);
-  const detectedPortal = /\bGeM\b/i.test(rawTextUtf8OrLatin1)
-    ? "GeM"
-    : /\bCPPP\b/i.test(rawTextUtf8OrLatin1)
-    ? "CPPP"
-    : null;
+  const baseHints = detectPortalAndBidHints(rawTextUtf8OrLatin1);
   const dateMatch = rawTextUtf8OrLatin1.match(
-    /(\d{2}[-/]\d{2}[-/]\d{4}\s+\d{1,2}:\d{2}(?:\s*(?:AM|PM))?|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})/i
+    /(?:Bid\s*End\s*Date(?:\/Time)?|Closing\s*(?:Date|Time)?|Last\s*Date|अंतिम\s*तिथि)?\s*[:\-]?\s*(\d{2}[-/]\d{2}[-/]\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM))?|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})/i
+  );
+  const detectedClosingIso = dateMatch ? parseIstDateTimeToIso(dateMatch[1]) : null;
+  const valueMatch = rawTextUtf8OrLatin1.match(
+    /(?:estimated\s+value|bid\s+value|अनुमानित\s+मूल्य)\s*[:\-]?\s*([₹RsINR.\d,\s]+(?:lakh|lac|crore|cr|l)?)/i
   );
 
   return {
-    detectedBidNumber: gemMatch?.[1] ?? null,
-    detectedPortal,
-    detectedClosingIso: dateMatch ? parseIstDateTimeToIso(dateMatch[1]) : null,
+    detectedBidNumber: baseHints.bidNumber,
+    detectedPortal: baseHints.portalName,
+    detectedBuyer: baseHints.buyerName,
+    detectedStateCode: baseHints.stateCode,
+    detectedValueInr: valueMatch ? parseInrAmount(valueMatch[1]) : null,
+    detectedClosingIso,
+    detectedClosingIst: detectedClosingIso ? formatIstInputDateTime(detectedClosingIso) : null,
   };
 }
 

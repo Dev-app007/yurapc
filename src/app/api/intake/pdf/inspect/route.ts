@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { extractDigitalPdfHints, parseInrAmount } from "@/lib/ingestion";
+import { extractDigitalPdfHints } from "@/lib/ingestion";
 import { requireRole } from "@/lib/server-auth";
 
 export async function POST(request: Request) {
@@ -50,8 +50,6 @@ export async function POST(request: Request) {
   }
 
   const hints = extractDigitalPdfHints(previewText);
-  const valueMatch = previewText.match(/(?:estimated\s+value|bid\s+value|अनुमानित\s+मूल्य)\s*[:\-]?\s*([₹RsINR.\d,\s]+(?:lakh|lac|crore|cr|l)?)/i);
-  const detectedValueInr = valueMatch ? parseInrAmount(valueMatch[1]) : null;
 
   return NextResponse.json({
     ok: true,
@@ -59,7 +57,6 @@ export async function POST(request: Request) {
     pageCount,
     detectedLanguages,
     detectedTitle: file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " "),
-    detectedValueInr,
     ...hints,
   });
 }

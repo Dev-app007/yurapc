@@ -67,11 +67,22 @@ Closing Date: 31-12-2026 17:30`
 
   it("extracts digital PDF hints and deterministic SHA-256 fingerprint", () => {
     const hints = extractDigitalPdfHints(
-      "Government e Marketplace GeM Bid Number GEM/2026/B/9876540 End Date 30-12-2026 17:00"
+      "Government e Marketplace GeM\nBid Number: GEM/2026/B/9876540\nOrganisation Name: Directorate of Technical Education\nState Name: Maharashtra\nEstimated Value: ₹48.50 L\nBid End Date: 30-12-2026 17:00"
     );
     expect(hints.detectedPortal).toBe("GeM");
     expect(hints.detectedBidNumber).toBe("GEM/2026/B/9876540");
+    expect(hints.detectedBuyer).toBe("Directorate of Technical Education");
+    expect(hints.detectedStateCode).toBe("MH");
+    expect(hints.detectedValueInr).toBe(4_850_000);
     expect(hints.detectedClosingIso).toBe("2026-12-30T11:30:00.000Z");
+    expect(hints.detectedClosingIst).toBe("2026-12-30 17:00");
+
+    const cpppHints = extractDigitalPdfHints(
+      "eProcure CPPP Tender ID: 2026_NIC_778899_1\nDepartment: PWD Telangana"
+    );
+    expect(cpppHints.detectedPortal).toBe("CPPP");
+    expect(cpppHints.detectedBidNumber).toBe("2026_NIC_778899_1");
+    expect(cpppHints.detectedStateCode).toBe("TG");
 
     const hashA = computeBufferSha256(new Uint8Array([1, 2, 3, 4]));
     const hashB = computeBufferSha256(new Uint8Array([1, 2, 3, 4]));

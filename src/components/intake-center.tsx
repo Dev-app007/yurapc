@@ -106,6 +106,7 @@ export function IntakeCenter() {
   const [pdfValue, setPdfValue] = useState("");
   const [pdfClosing, setPdfClosing] = useState("");
   const [inspectingPdf, setInspectingPdf] = useState(false);
+  const [pdfInspectSummary, setPdfInspectSummary] = useState<string | null>(null);
 
   // Lawyer-Approved Public Notice state
   const [publicNoticeGate, setPublicNoticeGate] = useState<{
@@ -453,6 +454,7 @@ export function IntakeCenter() {
   const handlePdfSelectAndInspect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
     setPdfFile(file);
+    setPdfInspectSummary(null);
     if (!file) return;
     setInspectingPdf(true);
     try {
@@ -460,20 +462,36 @@ export function IntakeCenter() {
       form.append("file", file);
       const res = await fetch("/api/intake/pdf/inspect", { method: "POST", body: form });
       const json = (await res.json().catch(() => null)) as {
+        pageCount?: number;
+        detectedLanguages?: string[];
         detectedPortal?: string | null;
         detectedBidNumber?: string | null;
         detectedTitle?: string | null;
+        detectedBuyer?: string | null;
+        detectedStateCode?: string | null;
         detectedClosingIso?: string | null;
+        detectedClosingIst?: string | null;
         detectedValueInr?: number | null;
       } | null;
       if (res.ok && json) {
         if (json.detectedPortal) setPdfPortal(json.detectedPortal);
         if (json.detectedBidNumber) setPdfBidNo(json.detectedBidNumber);
         if (json.detectedTitle && !pdfTitle) setPdfTitle(json.detectedTitle);
+        if (json.detectedBuyer && !pdfBuyer) setPdfBuyer(json.detectedBuyer);
+        if (json.detectedStateCode && !pdfState) setPdfState(json.detectedStateCode);
         if (json.detectedValueInr && !pdfValue) setPdfValue(String(json.detectedValueInr));
-        if (json.detectedClosingIso && !pdfClosing) {
-          setPdfClosing(json.detectedClosingIso);
+        if (!pdfClosing && (json.detectedClosingIst || json.detectedClosingIso)) {
+          setPdfClosing(json.detectedClosingIst || json.detectedClosingIso || "");
         }
+        const langs =
+          Array.isArray(json.detectedLanguages) && json.detectedLanguages.length > 0
+            ? json.detectedLanguages.join(", ")
+            : "auto";
+        setPdfInspectSummary(
+          `Scanned ${json.pageCount ?? 0} page(s) • Languages: ${langs}${
+            json.detectedStateCode ? ` • State: ${json.detectedStateCode}` : ""
+          }`
+        );
       }
     } finally {
       setInspectingPdf(false);
@@ -856,6 +874,11 @@ export function IntakeCenter() {
                 {inspectingPdf && (
                   <span className="text-[var(--brand-blue)]">
                     Reading PDF headers via local pypdf worker...
+                  </span>
+                )}
+                {!inspectingPdf && pdfInspectSummary && (
+                  <span className="font-medium text-[var(--status-go)]">
+                    {pdfInspectSummary}
                   </span>
                 )}
               </label>
