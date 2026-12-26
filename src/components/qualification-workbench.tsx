@@ -119,6 +119,7 @@ export function QualificationWorkbench() {
 
   const [running, setRunning] = useState(false);
   const [evaluatingMatrix, setEvaluatingMatrix] = useState(false);
+  const [updatingStage, setUpdatingStage] = useState(false);
   const [matrixEval, setMatrixEval] = useState<QualificationEvaluationResult | null>(null);
   const [representations, setRepresentations] = useState<Array<Record<string, unknown>>>([]);
   const [scanningReps, setScanningReps] = useState(false);
@@ -735,6 +736,66 @@ export function QualificationWorkbench() {
       </div>
 
       {/* Extraction Runner Card */}
+      {selectedTenderId && (() => {
+        const activeTender = tenders.find((t) => t.id === selectedTenderId);
+        const canUpdateStage = ["admin", "leadership", "bid_manager", "bid_executive"].includes(role);
+        if (!activeTender) return null;
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-[var(--text-secondary)]">Active Tender Stage:</span>
+              <Badge variant="brand">
+                <span>{activeTender.stage}</span>
+              </Badge>
+              <span className="font-mono text-[var(--text-secondary)]">
+                {activeTender.portal_name} • {activeTender.bid_number}
+              </span>
+            </div>
+            {canUpdateStage && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[var(--text-secondary)]">Move to:</span>
+                {(["Reviewing", "Go", "Preparing"] as const).map((nextStage) => (
+                  <Button
+                    key={nextStage}
+                    size="sm"
+                    variant={activeTender.stage === nextStage ? "primary" : "secondary"}
+                    disabled={updatingStage || activeTender.stage === nextStage}
+                    onClick={async () => {
+                      setUpdatingStage(true);
+                      setErrorBanner(null);
+                      try {
+                        const res = await fetch(`/api/tenders/${activeTender.id}/stage`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ stage: nextStage }),
+                        });
+                        const json = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          setErrorBanner(json.error ?? "Failed to update tender stage.");
+                          return;
+                        }
+                        setTenders((prev) =>
+                          prev.map((row) =>
+                            row.id === activeTender.id ? { ...row, stage: nextStage } : row
+                          )
+                        );
+                        setStatusMessage(
+                          `Moved ${activeTender.bid_number} to pipeline stage "${nextStage}".`
+                        );
+                      } finally {
+                        setUpdatingStage(false);
+                      }
+                    }}
+                  >
+                    <span>{nextStage}</span>
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       <Card id="step-extract">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
