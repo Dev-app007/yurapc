@@ -30,13 +30,20 @@ import {
   type TenderSourceRecord,
 } from "@/lib/sources";
 import { formatIstDateTime, sanitizeCsvCell } from "@/lib/formatters";
-import { canManageSourcesAndAi, canViewAuditLog } from "@/lib/roles";
+import {
+  ROLE_DEFINITIONS,
+  canAccessPricingDesk,
+  canManageSourcesAndAi,
+  canViewAuditLog,
+  getNavigationItemsForRole,
+} from "@/lib/roles";
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 
 export function AdminConsole() {
   const { role, liveUser } = useBidCommandShell();
@@ -55,6 +62,7 @@ export function AdminConsole() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [auditSearch, setAuditSearch] = useState("");
+  const [auditActionFilter, setAuditActionFilter] = useState("ALL");
   const [setupStatus, setSetupStatus] = useState<{
     supabaseSqlEditorUrl: string | null;
     allPhasesReady: boolean;
@@ -309,17 +317,24 @@ export function AdminConsole() {
     loadFromSupabase();
   };
 
+  const uniqueAuditActions = useMemo(
+    () => Array.from(new Set(auditLogs.map((l) => l.action).filter(Boolean))).sort(),
+    [auditLogs]
+  );
+
   const filteredLogs = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
-    if (!q) return auditLogs;
-    return auditLogs.filter(
-      (entry) =>
+    return auditLogs.filter((entry) => {
+      if (auditActionFilter !== "ALL" && entry.action !== auditActionFilter) return false;
+      if (!q) return true;
+      return (
         entry.summary.toLowerCase().includes(q) ||
         entry.action.toLowerCase().includes(q) ||
         entry.entityId.toLowerCase().includes(q) ||
         entry.actorRole.toLowerCase().includes(q)
-    );
-  }, [auditLogs, auditSearch]);
+      );
+    });
+  }, [auditLogs, auditSearch, auditActionFilter]);
 
   const exportAuditCsv = () => {
     const header = ["Timestamp (IST)", "Actor", "Role", "Action", "Entity", "Summary"];
@@ -756,25 +771,113 @@ export function AdminConsole() {
         </CardContent>
       </Card>
 
+      {/* Team Roles & Database-Enforced Access Matrix */}
       <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle>Audit Log (Append-Only • IST Timestamps)</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
-              <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-              <input
-                type="text"
-                value={auditSearch}
-                onChange={(e) => setAuditSearch(e.target.value)}
-                placeholder="Filter audit entries..."
-                className="bg-transparent text-xs focus:outline-none"
-              />
+        <CardHeader className="flex flex-col gap-1">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="h-4 w-4 text-[var(--brand-blue)]" />
+            Team Roles &amp; Database-Enforced Permissions (7 Roles • Rule #5)
+          </CardTitle>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Every permission below is enforced simultaneously in the UI, API routes, and PostgreSQL
+            Row-Level Security. Pricing Desk is strictly locked to Leadership &amp; Finance.
+          </p>
+        </CardHeader>
+        <CardContent className="overflow-x-auto p-0">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] uppercase text-[var(--text-secondary)]">
+              <tr>
+                <th className="px-4 py-2.5">Role</th>
+                <th className="px-4 py-2.5">Workspaces Allowed</th>
+                <th className="px-4 py-2.5">Pricing Desk</th>
+                <th className="px-4 py-2.5">AI &amp; Source Admin</th>
+                <th className="px-4 py-2.5">Plain-English Responsibility</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {Object.values(ROLE_DEFINITIONS).map((def) => {
+                const screenCount = getNavigationItemsForRole(def.key).length;
+                const pricingOk = canAccessPricingDesk(def.key);
+                const adminOk = canManageSourcesAndAi(def.key);
+                return (
+                  <tr key={def.key} className="hover:bg-[var(--bg-muted)]/30">
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <span className="font-bold text-[var(--text-primary)]">{def.label}</span>
+                      {!def.isInternal && (
+                        <Badge variant="gold" className="ml-1.5">
+                          <span>Own Records Only</span>
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono">{screenCount} screens</td>
+                    <td className="px-4 py-2.5">
+                      <Badge variant={pricingOk ? "go" : "nogo"}>
+                        <span>{pricingOk ? "Allowed" : "Locked (403)"}</span>
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <Badge variant={adminOk ? "brand" : "neutral"}>
+                        <span>{adminOk ? "Full Toggle" : "View Only"}</span>
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5 text-[var(--text-secondary)]">
+                      {def.plainDescription}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle>
+              Audit Log ({filteredLogs.length} of {auditLogs.length} Events • IST Timestamps)
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+                <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <input
+                  type="text"
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                  placeholder="Filter audit entries..."
+                  className="bg-transparent text-xs focus:outline-none"
+                />
+              </div>
+              <select
+                aria-label="Filter audit action"
+                value={auditActionFilter}
+                onChange={(e) => setAuditActionFilter(e.target.value)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+              >
+                <option value="ALL">All Actions</option>
+                {uniqueAuditActions.map((act) => (
+                  <option key={act} value={act}>
+                    {act}
+                  </option>
+                ))}
+              </select>
+              <Button size="sm" variant="secondary" onClick={exportAuditCsv}>
+                <Download className="h-3.5 w-3.5" />
+                <span>Export CSV</span>
+              </Button>
             </div>
-            <Button size="sm" variant="secondary" onClick={exportAuditCsv}>
-              <Download className="h-3.5 w-3.5" />
-              <span>Export CSV</span>
-            </Button>
           </div>
+
+          <SavedViewsBar
+            screenKey="admin_audit_logs"
+            currentFilter={{ auditSearch, auditActionFilter }}
+            onApplyFilter={(f) => {
+              setAuditSearch(typeof f.auditSearch === "string" ? f.auditSearch : "");
+              setAuditActionFilter(
+                typeof f.auditActionFilter === "string" ? f.auditActionFilter : "ALL"
+              );
+            }}
+          />
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
           <table className="w-full text-left text-sm">
