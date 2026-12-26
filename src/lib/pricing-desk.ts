@@ -296,6 +296,44 @@ export function summarizeMarketBenchmarks(
   };
 }
 
+export interface TargetLandedCostFromL1 {
+  maxExGstQuoteInr: number;
+  maxLandedCostAtFloorInr: number;
+  targetLandedCostAtTargetInr: number;
+}
+
+/**
+ * Reverse-calculate the maximum unit landed cost (Factory + Freight + Install + Overheads)
+ * that matches a published L1 Incl-GST unit price while preserving the margin floor or target margin.
+ */
+export function computeMaxAllowedLandedCostFromL1(params: {
+  l1UnitPriceInclGstInr: number;
+  gstPercent: number;
+  minMarginFloorPercent: number;
+  targetMarginPercent?: number;
+}): TargetLandedCostFromL1 | null {
+  const { l1UnitPriceInclGstInr, gstPercent, minMarginFloorPercent, targetMarginPercent } = params;
+  if (!Number.isFinite(l1UnitPriceInclGstInr) || l1UnitPriceInclGstInr <= 0) {
+    return null;
+  }
+  const safeGst = Math.min(28, Math.max(0, gstPercent));
+  const safeFloor = Math.min(79.9, Math.max(0, minMarginFloorPercent));
+  const safeTarget = Math.min(
+    79.9,
+    Math.max(0, targetMarginPercent ?? minMarginFloorPercent)
+  );
+
+  const maxExGstQuoteInr = round2(l1UnitPriceInclGstInr / (1 + safeGst / 100));
+  const maxLandedCostAtFloorInr = round2(maxExGstQuoteInr * (1 - safeFloor / 100));
+  const targetLandedCostAtTargetInr = round2(maxExGstQuoteInr * (1 - safeTarget / 100));
+
+  return {
+    maxExGstQuoteInr,
+    maxLandedCostAtFloorInr,
+    targetLandedCostAtTargetInr,
+  };
+}
+
 export const EMPTY_PRICING_SHEET: PricingInput & { modelCode: string; notes: string } = {
   modelCode: "YD100-TWR-INTEL",
   quantity: 1,

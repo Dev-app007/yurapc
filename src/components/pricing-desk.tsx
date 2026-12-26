@@ -10,6 +10,7 @@ import {
   Gavel,
   IndianRupee,
   Lock,
+  Printer,
   Save,
   Search,
   ShieldAlert,
@@ -32,6 +33,7 @@ import {
 } from "@/lib/formatters";
 import {
   EMPTY_PRICING_SHEET,
+  computeMaxAllowedLandedCostFromL1,
   computePricingBreakdown,
   summarizeMarketBenchmarks,
   type L1BenchmarkRecord,
@@ -191,6 +193,19 @@ export function PricingDeskWorkspace() {
     [filteredBenchmarks, breakdown.quotedInclGstUnitInr, breakdown.raWalkawayFloorInclGstUnitInr]
   );
 
+  const medianLandedCeiling = useMemo(
+    () =>
+      marketSummary.medianL1Inr
+        ? computeMaxAllowedLandedCostFromL1({
+            l1UnitPriceInclGstInr: marketSummary.medianL1Inr,
+            gstPercent,
+            minMarginFloorPercent,
+            targetMarginPercent,
+          })
+        : null,
+    [marketSummary.medianL1Inr, gstPercent, minMarginFloorPercent, targetMarginPercent]
+  );
+
   const handleAction = async (
     action: "save" | "approve_finance" | "approve_leadership"
   ) => {
@@ -267,9 +282,25 @@ export function PricingDeskWorkspace() {
   const exportBenchmarksCsv = () => {
     downloadCsvFile(
       "bidcommand-historical-l1-benchmarks.csv",
-      ["Portal", "Bid Reference", "Model Family", "Buyer", "State", "L1 Winner", "L1 Price Incl GST INR", "Our Quote Gap %"],
+      [
+        "Portal",
+        "Bid Reference",
+        "Model Family",
+        "Buyer",
+        "State",
+        "L1 Winner",
+        "L1 Price Incl GST INR",
+        `Max Landed Cost @ ${minMarginFloorPercent}% Floor INR`,
+        "Our Quote Gap %",
+      ],
       filteredBenchmarks.map((b) => {
         const l1 = Number(b.l1_unit_price_incl_gst_inr);
+        const ceiling = computeMaxAllowedLandedCostFromL1({
+          l1UnitPriceInclGstInr: l1,
+          gstPercent,
+          minMarginFloorPercent,
+          targetMarginPercent,
+        });
         const gapPct =
           l1 > 0 && breakdown.quotedInclGstUnitInr > 0
             ? `${Math.round(((breakdown.quotedInclGstUnitInr - l1) / l1) * 1000) / 10}%`
@@ -282,6 +313,7 @@ export function PricingDeskWorkspace() {
           b.state_code ?? "IN",
           b.l1_winner_name,
           l1,
+          ceiling ? ceiling.maxLandedCostAtFloorInr : "",
           gapPct,
         ];
       })
@@ -339,6 +371,10 @@ export function PricingDeskWorkspace() {
                 {breakdown.belowMarginFloor ? "BELOW MARGIN FLOOR" : "Margin Floor Met"}
               </span>
             </Badge>
+            <Button size="sm" variant="ghost" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" />
+              <span>Print Costing Brief</span>
+            </Button>
           </>
         }
       />
@@ -708,6 +744,21 @@ export function PricingDeskWorkspace() {
               <TrendingDown className="h-4 w-4 text-[var(--brand-blue)]" />
               Historical Reference L1 Prices ({filteredBenchmarks.length} of {benchmarks.length})
             </CardTitle>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["ALL", "YD100", "YA100", "YW100", "YM100", "YT100"] as const).map((fam) => {
+                const isSelected = fam === "ALL" ? benchmarkSearch === "" : benchmarkSearch.toUpperCase() === fam;
+                return (
+                  <Button
+                    key={fam}
+                    size="sm"
+                    variant={isSelected ? "primary" : "ghost"}
+                    onClick={() => setBenchmarkSearch(fam === "ALL" ? "" : fam)}
+                  >
+                    {fam === "ALL" ? "All Models" : fam}
+                  </Button>
+                );
+              })}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
                 <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
@@ -805,12 +856,18 @@ export function PricingDeskWorkspace() {
               </div>
               <div>
                 <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-                  Benchmarks Beaten
+                  Benchmarks Beaten &amp; Max Cost Ceiling
                 </p>
                 <p className="mt-0.5 font-mono text-xs font-semibold text-[var(--text-primary)]">
-                  Quote: {marketSummary.benchmarksBeatenByQuote}/{marketSummary.sampleSize} • RA Floor:{" "}
+                  Quote: {marketSummary.benchmarksBeatenByQuote}/{marketSummary.sampleSize} • RA:{" "}
                   {marketSummary.benchmarksBeatenByRaFloor}/{marketSummary.sampleSize}
                 </p>
+                {medianLandedCeiling && (
+                  <p className="font-mono text-[10px] text-[var(--brand-blue)]">
+                    Max Landed @ {minMarginFloorPercent}% floor:{" "}
+                    {formatInrExact(medianLandedCeiling.maxLandedCostAtFloorInr)}
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -842,12 +899,19 @@ export function PricingDeskWorkspace() {
                   <th className="px-4 py-2.5">Model Family</th>
                   <th className="px-4 py-2.5">Buyer &amp; State</th>
                   <th className="px-4 py-2.5">L1 Unit Price (Incl. GST)</th>
+                  <th className="px-4 py-2.5">Max Landed Cost (@ Floor)</th>
                   <th className="px-4 py-2.5">Our Quote vs L1</th>
                 </tr>
               </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
                 {filteredBenchmarks.map((b) => {
                   const l1 = Number(b.l1_unit_price_incl_gst_inr);
+                  const ceiling = computeMaxAllowedLandedCostFromL1({
+                    l1UnitPriceInclGstInr: l1,
+                    gstPercent,
+                    minMarginFloorPercent,
+                    targetMarginPercent,
+                  });
                   const hasQuote = breakdown.quotedInclGstUnitInr > 0;
                   const diffPct =
                     l1 > 0 && hasQuote
@@ -868,6 +932,21 @@ export function PricingDeskWorkspace() {
                         {b.buyer_name} ({b.state_code || "IN"}){b.quantity ? ` • Qty ${b.quantity}` : ""}
                       </td>
                       <td className="px-4 py-2.5 font-mono font-bold">{formatInrExact(l1)}</td>
+                      <td className="px-4 py-2.5 font-mono text-[11px]">
+                        {ceiling ? (
+                          <div>
+                            <div className="font-semibold text-[var(--text-primary)]">
+                              {formatInrExact(ceiling.maxLandedCostAtFloorInr)}
+                            </div>
+                            <div className="text-[10px] text-[var(--text-secondary)]">
+                              Target {targetMarginPercent}%:{" "}
+                              {formatInrExact(ceiling.targetLandedCostAtTargetInr)}
+                            </div>
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td className="px-4 py-2.5">
                         {!hasQuote ? (
                           <Badge variant="neutral">

@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertPricingDeskAccess,
+  computeMaxAllowedLandedCostFromL1,
   computePricingBreakdown,
   summarizeMarketBenchmarks,
   validatePricingInputs,
@@ -112,5 +113,40 @@ describe("Phase 3 Step 3.3 — Restricted Pricing Desk (Leadership & Finance ONL
     const empty = summarizeMarketBenchmarks([], 46000, 44000);
     expect(empty.sampleSize).toBe(0);
     expect(empty.competitivenessTier).toBe("NO_DATA");
+  });
+
+  it("reverse-calculates maximum landed cost ceiling from historical L1 unit price", () => {
+    const ceiling = computeMaxAllowedLandedCostFromL1({
+      l1UnitPriceInclGstInr: 48500,
+      gstPercent: 18,
+      minMarginFloorPercent: 8,
+      targetMarginPercent: 12,
+    });
+    expect(ceiling).not.toBeNull();
+    // 48500 / 1.18 = 41101.69; * (1 - 0.08) = 37813.55; * (1 - 0.12) = 36169.49
+    expect(ceiling!.maxExGstQuoteInr).toBe(41101.69);
+    expect(ceiling!.maxLandedCostAtFloorInr).toBe(37813.55);
+    expect(ceiling!.targetLandedCostAtTargetInr).toBe(36169.49);
+
+    const verifyAtFloor = computePricingBreakdown({
+      ...TEST_PRICING_SHEET,
+      baseBomCostInr: ceiling!.maxLandedCostAtFloorInr,
+      freightLogisticsInr: 0,
+      installationSupportInr: 0,
+      otherOverheadsInr: 0,
+      gstPercent: 18,
+      targetMarginPercent: 8,
+      minMarginFloorPercent: 8,
+    });
+    expect(Math.abs(verifyAtFloor.quotedInclGstUnitInr - 48500)).toBeLessThanOrEqual(0.05);
+    expect(verifyAtFloor.belowMarginFloor).toBe(false);
+
+    expect(
+      computeMaxAllowedLandedCostFromL1({
+        l1UnitPriceInclGstInr: 0,
+        gstPercent: 18,
+        minMarginFloorPercent: 8,
+      })
+    ).toBeNull();
   });
 });
