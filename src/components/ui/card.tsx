@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] transition-colors",
+        "rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] transition-all duration-200",
         className
       )}
       {...props}
@@ -23,7 +23,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 border-b border-[var(--border-subtle)] px-5 py-3.5",
+        "flex flex-col gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-muted)]/25 px-5 py-3.5 rounded-t-2xl",
         className
       )}
       {...props}

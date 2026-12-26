@@ -26,8 +26,8 @@ export function EmptyState({
   onAction,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-6 py-8 text-center">
-      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--brand-blue)] shadow-2xs">
+    <div className="animate-surface-in flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-6 py-9 text-center">
+      <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--brand-blue)]/20 bg-[var(--brand-blue)]/10 text-[var(--brand-blue)] shadow-2xs">
         <Icon className="h-5 w-5" />
       </div>
       <h3 className="mt-3 text-sm font-semibold text-[var(--text-primary)]">{title}</h3>

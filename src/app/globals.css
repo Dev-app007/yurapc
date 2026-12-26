@@ -20,6 +20,7 @@
   --status-nogo: #b91c1c;
   --status-nogo-bg: #fef2f2;
   --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.03);
+  --shadow-card-hover: 0 8px 20px -6px rgb(15 23 42 / 0.1), 0 2px 6px -2px rgb(15 23 42 / 0.04);
   --shadow-elevated: 0 10px 25px -5px rgb(15 23 42 / 0.08), 0 4px 10px -4px rgb(15 23 42 / 0.04);
 }
 
@@ -41,6 +42,7 @@
   --status-nogo: #f87171;
   --status-nogo-bg: #2c1215;
   --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.35), inset 0 1px 0 0 rgb(255 255 255 / 0.03);
+  --shadow-card-hover: 0 12px 28px -8px rgb(0 0 0 / 0.55), inset 0 1px 0 0 rgb(255 255 255 / 0.06);
   --shadow-elevated: 0 16px 32px -8px rgb(0 0 0 / 0.6), inset 0 1px 0 0 rgb(255 255 255 / 0.04);
 }
 
@@ -53,12 +55,76 @@
 
 body {
   background: var(--bg-canvas);
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgb(29 78 216 / 0.06), transparent),
+    radial-gradient(ellipse 50% 35% at 95% 0%, rgb(229 169 16 / 0.04), transparent);
+  background-attachment: fixed;
   color: var(--text-primary);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+.dark body {
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgb(59 130 246 / 0.1), transparent),
+    radial-gradient(ellipse 45% 35% at 95% 0%, rgb(251 191 36 / 0.05), transparent);
+}
+
+::selection {
+  background: rgb(29 78 216 / 0.18);
+  color: var(--text-primary);
+}
+
+.dark ::selection {
+  background: rgb(59 130 246 / 0.32);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-surface-in {
+  animation: fadeSlideUp 0.22s ease-out both;
+}
+
+/* Subtle custom scrollbars for horizontal boards and dense tables */
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgb(148 163 184 / 0.32);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgb(148 163 184 / 0.52);
+}
+
+@media print {
+  aside,
+  header {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
 }

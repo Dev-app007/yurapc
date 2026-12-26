@@ -182,7 +182,7 @@ export function ActionCenterDashboard() {
       )}
 
       {/* Executive Command Header */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
+      <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-gradient-to-br from-[var(--bg-surface)] via-[var(--bg-surface)] to-[var(--brand-blue)]/[0.04] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl font-bold tracking-tight">Home — Bid Command Center</h1>
@@ -254,7 +254,7 @@ export function ActionCenterDashboard() {
                   <Link
                     key={t.id}
                     href={`/workspace/qualification?tenderId=${t.id}`}
-                    className="block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 transition-colors hover:border-[var(--brand-blue)]"
+                    className="block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--brand-blue)] hover:shadow-[var(--shadow-card)]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Badge
@@ -323,7 +323,7 @@ export function ActionCenterDashboard() {
                 <Link
                   key={item.id}
                   href={item.href}
-                  className="block rounded-xl border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/50 p-3.5 transition-colors hover:border-[var(--brand-blue)]"
+                  className="block rounded-xl border border-[var(--status-fix)]/30 bg-[var(--status-fix-bg)]/50 p-3.5 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--brand-blue)] hover:shadow-[var(--shadow-card)]"
                 >
                   <Badge variant="fix">
                     <AlertTriangle className="h-3 w-3" />

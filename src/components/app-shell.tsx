@@ -300,14 +300,19 @@ export function AppShell({
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
                   className={cn(
-                    "flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    "group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150",
                     isActive
-                      ? "bg-[var(--brand-blue)] text-white"
-                      : "text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+                      ? "bg-gradient-to-r from-[#1d4ed8] to-[#2563eb] text-white shadow-xs"
+                      : "text-[var(--text-primary)] hover:bg-[var(--bg-muted)]/80"
                   )}
                 >
                   <span className="flex items-center gap-2.5 truncate">
-                    <Icon className="h-4 w-4 shrink-0" />
+                    <Icon
+                      className={cn(
+                        "h-4 w-4 shrink-0 transition-transform duration-150",
+                        isActive ? "text-white" : "text-[var(--text-secondary)] group-hover:text-[var(--brand-blue)]"
+                      )}
+                    />
                     <span className="truncate">{item.label}</span>
                   </span>
                   <span
@@ -337,7 +342,7 @@ export function AppShell({
     >
       <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
         {/* Desktop Left Navigation */}
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:flex">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 lg:sticky lg:top-0 lg:flex lg:h-screen">
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
             <Link href="/" className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-[#e5a910] bg-[#0f172a] text-sm font-extrabold tracking-tight">
@@ -388,7 +393,7 @@ export function AppShell({
 
         {/* Main Column */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 py-2.5 backdrop-blur">
+          <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-4 py-2.5 backdrop-blur-md">
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
@@ -415,8 +420,9 @@ export function AppShell({
 
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="neutral" title="All dates displayed in Indian Standard Time">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-go)]" />
                 <Clock className="h-3.5 w-3.5" />
-                <span>{istNow}</span>
+                <span className="tabular-nums">{istNow}</span>
               </Badge>
 
               {supabaseStatus.configured ? (
@@ -503,16 +509,19 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
+          <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 animate-surface-in">{children}</main>
         </div>
       </div>
 
       {commandOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 p-4 pt-20 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-label="Command Search"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCommandOpen(false);
+          }}
         >
           <div className="w-full max-w-lg overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl">
             <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-3">

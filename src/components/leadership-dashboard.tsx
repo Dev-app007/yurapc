@@ -31,6 +31,7 @@ export function LeadershipDashboard() {
 
   const [metrics, setMetrics] = useState<LeadershipMetricsSummary>(getEmptyLeadershipMetrics);
   const [usingFallbackDefaults, setUsingFallbackDefaults] = useState(false);
+  const [showAllReasons, setShowAllReasons] = useState(false);
 
   useEffect(() => {
     if (!hasAccess) return;
@@ -126,59 +127,71 @@ export function LeadershipDashboard() {
 
       {/* Primary Executive KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
               <span>Active Pipeline Value</span>
-              <IndianRupee className="h-4 w-4 text-[var(--brand-blue)]" />
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]">
+                <IndianRupee className="h-4 w-4" />
+              </span>
             </div>
-            <div className="mt-1 text-2xl font-bold">
+            <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
               {metrics.activePipelineValueDisplay}
             </div>
-            <div className="mt-1 text-xs text-[var(--text-secondary)]">
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Across <strong>n = {metrics.activePipelineCount}</strong> active bid(s) (Won:{" "}
               {metrics.wonValueDisplay})
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
               <span>Technical Pass Rate</span>
-              <ShieldCheck className="h-4 w-4 text-[var(--status-go)]" />
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--status-go-bg)] text-[var(--status-go)]">
+                <ShieldCheck className="h-4 w-4" />
+              </span>
             </div>
-            <div className="mt-1 text-2xl font-bold">{metrics.technicalPassDisplay}</div>
-            <div className="mt-1 text-xs text-[var(--text-secondary)]">
+            <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
+              {metrics.technicalPassDisplay}
+            </div>
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               {metrics.technicalPassCount} technically qualified out of{" "}
               {metrics.technicalPassSampleSize} evaluated
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
               <span>Bid Win Rate</span>
-              <TrendingUp className="h-4 w-4 text-[var(--brand-gold)]" />
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-gold-bg)] text-[var(--brand-gold)]">
+                <TrendingUp className="h-4 w-4" />
+              </span>
             </div>
-            <div className="mt-1 text-2xl font-bold">{metrics.winRateDisplay}</div>
-            <div className="mt-1 text-xs text-[var(--text-secondary)]">
+            <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
+              {metrics.winRateDisplay}
+            </div>
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               {metrics.wonCount} won tender(s) • Won Total: {metrics.wonValueDisplay}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
               <span>Pending EMD &amp; Active ePBG</span>
-              <LayoutDashboard className="h-4 w-4 text-[var(--status-fix)]" />
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--status-fix-bg)] text-[var(--status-fix)]">
+                <LayoutDashboard className="h-4 w-4" />
+              </span>
             </div>
-            <div className="mt-1 text-2xl font-bold">
+            <div className="mt-2 tabular-nums text-2xl font-bold tracking-tight">
               {formatInrLakhCrore(metrics.postAwardSummary.pendingEmdRefundsInr)}
             </div>
-            <div className="mt-1 text-xs text-[var(--text-secondary)]">
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Pending EMD • Active ePBG:{" "}
               {formatInrLakhCrore(metrics.postAwardSummary.activeEpbgExposureInr)}
             </div>
@@ -188,27 +201,41 @@ export function LeadershipDashboard() {
 
       {/* Compliance Vault Health Snapshot */}
       <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            {metrics.verifiedCertCount < metrics.totalCertCount ||
-            metrics.msmeCategory === "UNCONFIRMED" ? (
-              <Badge variant="fix">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>Action Required in Vault</span>
-              </Badge>
-            ) : (
-              <Badge variant="go">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Compliance Ready</span>
-              </Badge>
-            )}
-            <span>
-              Verified Certificates:{" "}
-              <strong>
-                {metrics.verifiedCertCount} / {metrics.totalCertCount}
-              </strong>{" "}
-              • MSME Category: <strong>{metrics.msmeCategory}</strong>
-            </span>
+        <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              {metrics.verifiedCertCount < metrics.totalCertCount ||
+              metrics.msmeCategory === "UNCONFIRMED" ? (
+                <Badge variant="fix">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  <span>Action Required in Vault</span>
+                </Badge>
+              ) : (
+                <Badge variant="go">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>Compliance Ready</span>
+                </Badge>
+              )}
+              <span className="tabular-nums">
+                Verified Certificates:{" "}
+                <strong>
+                  {metrics.verifiedCertCount} / {metrics.totalCertCount}
+                </strong>{" "}
+                • MSME Category: <strong>{metrics.msmeCategory}</strong>
+              </span>
+            </div>
+            <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-[var(--bg-muted)]">
+              <div
+                className="h-full rounded-full bg-[var(--status-go)] transition-all duration-500"
+                style={{
+                  width: `${
+                    metrics.totalCertCount > 0
+                      ? Math.round((metrics.verifiedCertCount / metrics.totalCertCount) * 100)
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
           </div>
           <Link href="/workspace/catalogue-vault">
             <Button size="sm" variant="secondary">
@@ -237,13 +264,30 @@ export function LeadershipDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {metrics.stageBreakdown.map((item) => (
-                  <tr key={item.stage}>
-                    <td className="px-4 py-2 font-semibold">{item.stage}</td>
-                    <td className="px-4 py-2 font-mono">n = {item.count}</td>
-                    <td className="px-4 py-2 font-mono">{item.valueDisplay}</td>
-                  </tr>
-                ))}
+                {metrics.stageBreakdown.map((item) => {
+                  const maxCount = Math.max(
+                    1,
+                    ...metrics.stageBreakdown.map((s) => s.count)
+                  );
+                  const pct = Math.round((item.count / maxCount) * 100);
+                  return (
+                    <tr key={item.stage} className="hover:bg-[var(--bg-muted)]/30">
+                      <td className="px-4 py-2 font-semibold">
+                        <div className="flex items-center justify-between gap-3">
+                          <span>{item.stage}</span>
+                          <div className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-[var(--bg-muted)] sm:block">
+                            <div
+                              className="h-full rounded-full bg-[var(--brand-blue)] transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2 tabular-nums font-mono">n = {item.count}</td>
+                      <td className="px-4 py-2 tabular-nums font-mono">{item.valueDisplay}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </CardContent>
@@ -252,13 +296,26 @@ export function LeadershipDashboard() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-base">
-              Top Loss, Skip &amp; Disqualification Reasons
+              Top Loss, Skip &amp; Disqualification Reasons ({metrics.lossAndSkipReasons.length})
             </CardTitle>
-            <Link href="/workspace/rules-rejections">
-              <Button size="sm" variant="ghost">
-                Review Rejection Library
-              </Button>
-            </Link>
+            <div className="flex items-center gap-2">
+              {metrics.lossAndSkipReasons.length > 10 && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setShowAllReasons((v) => !v)}
+                >
+                  {showAllReasons
+                    ? "Top 10"
+                    : `Show All (${metrics.lossAndSkipReasons.length})`}
+                </Button>
+              )}
+              <Link href="/workspace/rules-rejections">
+                <Button size="sm" variant="secondary">
+                  Review Rejection Library
+                </Button>
+              </Link>
+            </div>
           </CardHeader>
           <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
             {metrics.lossAndSkipReasons.length === 0 ? (
@@ -266,20 +323,43 @@ export function LeadershipDashboard() {
                 No loss or skip reasons recorded yet.
               </div>
             ) : (
-              metrics.lossAndSkipReasons.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start justify-between gap-3 px-4 py-3 text-xs"
-                >
-                  <div>
-                    <div className="font-medium text-[var(--text-primary)]">{item.reason}</div>
-                    <Badge variant={item.source === "Published Disqualification" ? "nogo" : "fix"}>
-                      <span>{item.source}</span>
-                    </Badge>
+              (showAllReasons
+                ? metrics.lossAndSkipReasons
+                : metrics.lossAndSkipReasons.slice(0, 10)
+              ).map((item, idx) => {
+                const maxReasonCount = Math.max(
+                  1,
+                  ...metrics.lossAndSkipReasons.map((r) => r.count)
+                );
+                const widthPct = Math.round((item.count / maxReasonCount) * 100);
+                return (
+                  <div
+                    key={idx}
+                    className="flex flex-col gap-1.5 px-4 py-3 text-xs hover:bg-[var(--bg-muted)]/30"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="font-medium text-[var(--text-primary)]">{item.reason}</div>
+                        <Badge
+                          className="mt-1"
+                          variant={item.source === "Published Disqualification" ? "nogo" : "fix"}
+                        >
+                          <span>{item.source}</span>
+                        </Badge>
+                      </div>
+                      <span className="shrink-0 tabular-nums font-mono font-bold">
+                        n = {item.count}
+                      </span>
+                    </div>
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--status-nogo)]/70"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
                   </div>
-                  <span className="shrink-0 font-mono font-bold">n = {item.count}</span>
-                </div>
-              ))
+                );
+              })
             )}
           </CardContent>
         </Card>
