@@ -652,7 +652,7 @@ export function IntakeCenter() {
 
       {/* Multi-Function Tabs */}
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center gap-2">
+        <CardHeader className="flex flex-row flex-wrap items-center gap-2 bg-[var(--bg-muted)]/45">
           <Button
             size="sm"
             variant={activeTab === "csv" ? "primary" : "secondary"}

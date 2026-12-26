@@ -112,7 +112,7 @@ export function QualificationWorkbench() {
   const [clarifications, setClarifications] = useState<Array<Record<string, unknown>>>([]);
   const [clarSummary, setClarSummary] = useState("");
   const [clarDetail, setClarDetail] = useState("");
-  const [clarDueIst, setClarDueIst] = useState("2026-12-27 14:00");
+  const [clarDueIst, setClarDueIst] = useState("");
   const [clarUrgency, setClarUrgency] = useState<"normal" | "urgent" | "critical">("urgent");
   const [savingClar, setSavingClar] = useState(false);
   const [verifyingId, setVerifyingId] = useState<number | null>(null);
@@ -648,8 +648,58 @@ export function QualificationWorkbench() {
         </div>
       )}
 
+      {/* 4-Step Interactive Qualification Stepper */}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          {
+            href: "#step-extract",
+            num: "Step 1",
+            label: "PDF & Cited Clauses",
+            count: `${extractions.length} cited`,
+            active: extractions.length > 0,
+          },
+          {
+            href: "#step-matrix",
+            num: "Step 2",
+            label: "GO / FIX / NO-GO Matrix",
+            count: matrixEval ? `${matrixEval.matrixRows.length} rules` : "Pending",
+            active: Boolean(matrixEval),
+          },
+          {
+            href: "#step-representations",
+            num: "Step 3",
+            label: "Representations",
+            count: `${representations.length} flagged`,
+            active: representations.length > 0,
+          },
+          {
+            href: "#step-clarifications",
+            num: "Step 4",
+            label: "Buyer Clarifications",
+            count: `${clarifications.length} logged`,
+            active: clarifications.length > 0,
+          },
+        ].map((step) => (
+          <a
+            key={step.href}
+            href={step.href}
+            className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--brand-blue)] hover:shadow-[var(--shadow-card)]"
+          >
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                {step.num}
+              </div>
+              <div className="mt-0.5 font-semibold text-[var(--text-primary)]">{step.label}</div>
+            </div>
+            <Badge variant={step.active ? "brand" : "neutral"}>
+              <span className="tabular-nums">{step.count}</span>
+            </Badge>
+          </a>
+        ))}
+      </div>
+
       {/* Extraction Runner Card */}
-      <Card>
+      <Card id="step-extract">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FileSearch className="h-4 w-4 text-[var(--brand-blue)]" />
@@ -954,7 +1004,7 @@ export function QualificationWorkbench() {
       </Card>
 
       {/* Step 2 & Step 3: Best YURAPC Model Fit, Spec Shortfalls & GO / FIX / NO-GO Matrix */}
-      <Card>
+      <Card id="step-matrix">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
@@ -1162,7 +1212,7 @@ export function QualificationWorkbench() {
       </Card>
 
       {/* Step 3: Restrictive Clauses & Human-Approved Representation Drafter */}
-      <Card>
+      <Card id="step-representations">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
@@ -1308,7 +1358,7 @@ export function QualificationWorkbench() {
       </Card>
 
       {/* Step 4: Urgent Buyer Clarification Request Workflow */}
-      <Card>
+      <Card id="step-clarifications">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-[var(--status-nogo)]" />

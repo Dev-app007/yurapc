@@ -292,49 +292,61 @@ export function PostAwardTracker() {
 
       {/* Portfolio KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="text-xs text-[var(--text-secondary)]">Won Contracts Value</div>
-            <div className="mt-1 text-lg font-bold">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">Won Contracts Value</div>
+            <div className="mt-1.5 tabular-nums text-xl font-bold tracking-tight">
               {formatInrLakhCrore(portfolio.totalContractValueInr)}
             </div>
-            <div className="text-xs text-[var(--text-secondary)]">
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Across {portfolio.totalContracts} contract(s)
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="text-xs text-[var(--text-secondary)]">Active ePBG Exposure</div>
-            <div className="mt-1 text-lg font-bold text-[var(--status-fix)]">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">Active ePBG Exposure</div>
+            <div className="mt-1.5 tabular-nums text-xl font-bold tracking-tight text-[var(--status-fix)]">
               {formatInrLakhCrore(portfolio.activeEpbgExposureInr)}
             </div>
-            <div className="text-xs text-[var(--text-secondary)]">
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               {formatInrExact(portfolio.activeEpbgExposureInr)} locked in BGs/FDRs
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="text-xs text-[var(--text-secondary)]">Balance Payment Receivable</div>
-            <div className="mt-1 text-lg font-bold text-[var(--brand-blue)]">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">Balance Payment Receivable</div>
+            <div className="mt-1.5 tabular-nums text-xl font-bold tracking-tight text-[var(--brand-blue)]">
               {formatInrLakhCrore(portfolio.balanceReceivableInr)}
             </div>
-            <div className="text-xs text-[var(--text-secondary)]">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+              <div
+                className="h-full rounded-full bg-[var(--brand-blue)] transition-all duration-300"
+                style={{
+                  width: `${
+                    portfolio.totalInvoicedInr > 0
+                      ? Math.min(100, Math.round((portfolio.totalReceivedInr / portfolio.totalInvoicedInr) * 100))
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Penalties Deducted: {formatInrExact(portfolio.totalPenaltiesInr)}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="text-xs text-[var(--text-secondary)]">Pending EMD Refunds</div>
-            <div className="mt-1 text-lg font-bold text-[var(--status-nogo)]">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">Pending EMD Refunds</div>
+            <div className="mt-1.5 tabular-nums text-xl font-bold tracking-tight text-[var(--status-nogo)]">
               {formatInrLakhCrore(portfolio.pendingEmdRefundsInr)}
             </div>
-            <div className="text-xs text-[var(--text-secondary)]">
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Recovered: {formatInrExact(portfolio.refundedEmdInr)}
             </div>
           </CardContent>
