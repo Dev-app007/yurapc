@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseInrAmount } from "@/lib/ingestion";
 import { inferRuleProposalFromRejection } from "@/lib/post-award-rejections";
 import {
+  aggregateBrandInsights,
   aggregateBuyerInsights,
   aggregateRivalProfiles,
   computeGapToL1Percent,
@@ -66,6 +67,7 @@ export async function GET() {
     results,
     rivalProfiles: aggregateRivalProfiles(results),
     buyerInsights: aggregateBuyerInsights(results),
+    brandInsights: aggregateBrandInsights(results),
   });
 }
 

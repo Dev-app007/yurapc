@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  aggregateBrandInsights,
   aggregateBuyerInsights,
   aggregateRivalProfiles,
   computeGapToL1Percent,
@@ -37,6 +38,16 @@ describe("Phase 4 Step 4.1 — Published Results & Rival Profiles (Mandatory Sam
     expect(pwdBuyer?.lowestL1Inr).toBe(44850);
     expect(pwdBuyer?.medianL1Inr).toBe(44850);
     expect(pwdBuyer?.topWinnerName).toContain("Alpha");
+
+    const brandSummaries = aggregateBrandInsights(TEST_PUBLISHED_RESULTS);
+    expect(brandSummaries.length).toBeGreaterThan(0);
+    const yd = brandSummaries.find((b) => b.brandName.includes("YD100"));
+    expect(yd).toBeDefined();
+    expect(yd?.totalBids).toBe(2);
+    expect(yd?.technicalPassDisplay).toBe("100.0% (n = 2)");
+    expect(yd?.winRateDisplay).toBe("50.0% (n = 2)");
+    expect(yd?.medianQuoteInr).toBe(45525);
+    expect(yd?.quoteSampleSize).toBe(2);
   });
 
   it("parses published results CSV and computes % gap to L1 cleanly", () => {

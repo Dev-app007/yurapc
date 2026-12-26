@@ -57,6 +57,24 @@ export interface BuyerInsightSummary {
   commonRejections: string[];
 }
 
+export interface BrandInsightSummary {
+  brandName: string;
+  totalBids: number;
+  technicalPasses: number;
+  technicalPassRatePct: number | null;
+  technicalPassDisplay: string;
+  wins: number;
+  winRatePct: number | null;
+  winRateDisplay: string;
+  avgGapToL1Pct: number | null;
+  gapSampleSize: number;
+  avgGapDisplay: string;
+  lowestQuoteInr: number | null;
+  medianQuoteInr: number | null;
+  quoteSampleSize: number;
+  topResellerName: string | null;
+}
+
 /**
  * Identify YURAPC / Yuratech Global Private Limited rows reliably across published portal outcomes.
  */
@@ -410,4 +428,83 @@ export function aggregateBuyerInsights(
   return summaries.sort(
     (a, b) => b.distinctTenders - a.distinctTenders || b.totalSubmissions - a.totalSubmissions
   );
+}
+
+/**
+ * Aggregate OEM brand / model_family market presence, pass rates, wins, and quote medians.
+ */
+export function aggregateBrandInsights(
+  results: PublishedResultRecord[]
+): BrandInsightSummary[] {
+  const byBrand = new Map<string, PublishedResultRecord[]>();
+  for (const row of results) {
+    const brand = (row.model_family || "Unspecified").trim() || "Unspecified";
+    const list = byBrand.get(brand) ?? [];
+    list.push(row);
+    byBrand.set(brand, list);
+  }
+
+  const summaries: BrandInsightSummary[] = [];
+  for (const [brandName, rows] of byBrand.entries()) {
+    const totalBids = rows.length;
+    const technicalPasses = rows.filter((r) => r.technical_qualified).length;
+    const wins = rows.filter((r) => r.won_contract).length;
+
+    const passRatePct = totalBids > 0 ? (technicalPasses / totalBids) * 100 : null;
+    const winRatePct = totalBids > 0 ? (wins / totalBids) * 100 : null;
+
+    const gapValues = rows
+      .map((r) => r.gap_to_l1_percent)
+      .filter((g): g is number => typeof g === "number" && Number.isFinite(g));
+    const gapSampleSize = gapValues.length;
+    const avgGapToL1Pct =
+      gapSampleSize > 0
+        ? gapValues.reduce((acc, v) => acc + v, 0) / gapSampleSize
+        : null;
+
+    const quotes = rows
+      .map((r) => r.unit_price_incl_gst_inr)
+      .filter((q): q is number => typeof q === "number" && Number.isFinite(q) && q > 0)
+      .sort((a, b) => a - b);
+    const quoteSampleSize = quotes.length;
+    const lowestQuoteInr = quoteSampleSize > 0 ? quotes[0] : null;
+    const medianQuoteVal = computeMedian(quotes);
+
+    const resellerCounts = new Map<string, number>();
+    for (const r of rows) {
+      const b = r.bidder_name.trim();
+      resellerCounts.set(b, (resellerCounts.get(b) ?? 0) + 1);
+    }
+    let topResellerName: string | null = null;
+    let maxResellerCount = 0;
+    for (const [name, cnt] of resellerCounts.entries()) {
+      if (cnt > maxResellerCount) {
+        topResellerName = name;
+        maxResellerCount = cnt;
+      }
+    }
+
+    summaries.push({
+      brandName,
+      totalBids,
+      technicalPasses,
+      technicalPassRatePct:
+        passRatePct !== null ? Math.round(passRatePct * 10) / 10 : null,
+      technicalPassDisplay: formatRateWithSampleSize(passRatePct, totalBids),
+      wins,
+      winRatePct: winRatePct !== null ? Math.round(winRatePct * 10) / 10 : null,
+      winRateDisplay: formatRateWithSampleSize(winRatePct, totalBids),
+      avgGapToL1Pct:
+        avgGapToL1Pct !== null ? Math.round(avgGapToL1Pct * 10) / 10 : null,
+      gapSampleSize,
+      avgGapDisplay: formatRateWithSampleSize(avgGapToL1Pct, gapSampleSize, true),
+      lowestQuoteInr,
+      medianQuoteInr:
+        medianQuoteVal !== null ? Math.round(medianQuoteVal * 100) / 100 : null,
+      quoteSampleSize,
+      topResellerName,
+    });
+  }
+
+  return summaries.sort((a, b) => b.totalBids - a.totalBids || b.wins - a.wins);
 }

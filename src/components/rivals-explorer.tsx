@@ -24,9 +24,11 @@ import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { downloadCsvFile } from "@/lib/csv-download";
 import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
 import {
+  aggregateBrandInsights,
   aggregateBuyerInsights,
   aggregateRivalProfiles,
   isYurapcSelfBidder,
+  type BrandInsightSummary,
   type BuyerInsightSummary,
   type PublishedResultRecord,
   type RivalProfileSummary,
@@ -61,6 +63,7 @@ export function RivalsExplorer() {
   const [saving, setSaving] = useState(false);
   const [showAllProfiles, setShowAllProfiles] = useState(false);
   const [showAllBuyers, setShowAllBuyers] = useState(false);
+  const [showAllBrands, setShowAllBrands] = useState(false);
   const [showAllLedger, setShowAllLedger] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -110,6 +113,11 @@ export function RivalsExplorer() {
 
   const buyerInsights: BuyerInsightSummary[] = useMemo(
     () => aggregateBuyerInsights(filteredResults),
+    [filteredResults]
+  );
+
+  const brandInsights: BrandInsightSummary[] = useMemo(
+    () => aggregateBrandInsights(filteredResults),
     [filteredResults]
   );
 
@@ -536,6 +544,85 @@ export function RivalsExplorer() {
                     </td>
                     <td className="px-4 py-3 text-[var(--text-secondary)]">
                       {b.commonRejections.length > 0 ? b.commonRejections.join(" | ") : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* OEM Brand Leaderboard */}
+      {brandInsights.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base">
+              OEM Brand / Model Family Presence ({brandInsights.length} Brands Tracked)
+            </CardTitle>
+            {brandInsights.length > 10 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setShowAllBrands((prev) => !prev)}
+              >
+                {showAllBrands ? "Show Top 10" : `Show All ${brandInsights.length} Brands`}
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent className="overflow-x-auto p-0">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-xs uppercase text-[var(--text-secondary)]">
+                <tr>
+                  <th className="px-4 py-2.5">OEM Brand / Family</th>
+                  <th className="px-4 py-2.5">Bids (n)</th>
+                  <th className="px-4 py-2.5">Tech Pass Rate</th>
+                  <th className="px-4 py-2.5">Win Rate</th>
+                  <th className="px-4 py-2.5">Median Quote (INR)</th>
+                  <th className="px-4 py-2.5">Top Bidding Partner</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
+                {(showAllBrands ? brandInsights : brandInsights.slice(0, 10)).map((br) => (
+                  <tr key={br.brandName} className="align-top hover:bg-[var(--bg-muted)]/30">
+                    <td className="px-4 py-3 font-semibold text-[var(--text-primary)]">
+                      <button
+                        type="button"
+                        onClick={() => setSearchFilter(br.brandName)}
+                        className="text-left hover:text-[var(--brand-blue)] hover:underline cursor-pointer"
+                        title="Filter ledger & rivals by this OEM brand"
+                      >
+                        {br.brandName}
+                      </button>
+                      {isYurapcSelfBidder(br.brandName) && (
+                        <Badge variant="brand" className="ml-1.5">
+                          <span>Our Brand</span>
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono font-bold">n = {br.totalBids}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={(br.technicalPassRatePct ?? 0) >= 60 ? "go" : "fix"}>
+                        <span>{br.technicalPassDisplay}</span>
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={br.wins > 0 ? "gold" : "neutral"}>
+                        <span>{br.winRateDisplay}</span>
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 font-mono">
+                      {br.quoteSampleSize > 0 ? (
+                        <span>
+                          {formatInrExact(br.medianQuoteInr)}{" "}
+                          <span className="text-[var(--text-secondary)]">(n = {br.quoteSampleSize})</span>
+                        </span>
+                      ) : (
+                        <span className="text-[var(--text-secondary)]">N/A (n = 0)</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-secondary)]">
+                      {br.topResellerName ?? "—"}
                     </td>
                   </tr>
                 ))}
