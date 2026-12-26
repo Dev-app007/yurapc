@@ -1259,6 +1259,23 @@ export function QualificationWorkbench() {
                         >
                           <span>Dismiss</span>
                         </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            const letterText = String(rep.draft_representation_text ?? "");
+                            const blob = new Blob([letterText], { type: "text/plain;charset=utf-8;" });
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement("a");
+                            link.href = url;
+                            link.download = `yurapc-representation-${String(rep.clause_category)}-${repId}.txt`;
+                            link.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download Letter</span>
+                        </Button>
                       </div>
                     </div>
 

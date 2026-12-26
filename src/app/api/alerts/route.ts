@@ -22,13 +22,19 @@ export async function GET() {
     return NextResponse.json({ error: "Supabase admin client unavailable." }, { status: 500 });
   }
 
+  const nowIso = new Date().toISOString();
+  const plus30DaysIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
   const [
     { data: alerts, error: aErr },
     { data: closingSoon },
     { data: failedSources },
     { data: unverifiedCerts },
+    { data: expiringCerts },
+    { data: companyRow },
     { data: fixMatrixRows },
     { data: openClarifications },
+    { data: expiringEpbgs },
   ] = await Promise.all([
     admin
       .from("tender_alerts")
@@ -55,6 +61,18 @@ export async function GET() {
       .neq("verification_status", "VERIFIED")
       .limit(12),
     admin
+      .from("certificates")
+      .select("cert_code, cert_name, expires_at")
+      .eq("verification_status", "VERIFIED")
+      .not("expires_at", "is", null)
+      .lte("expires_at", plus30DaysIso)
+      .limit(10),
+    admin
+      .from("company_compliance_profile")
+      .select("msme_category")
+      .eq("profile_key", "yurapc_default")
+      .maybeSingle(),
+    admin
       .from("qualification_matrix_items")
       .select("id, tender_id, clause_title, outcome, outcome_reason")
       .in("outcome", ["FIX", "NO_GO"])
@@ -66,6 +84,14 @@ export async function GET() {
       .eq("status", "OPEN")
       .order("response_due_at", { ascending: true })
       .limit(4),
+    admin
+      .from("post_award_contracts")
+      .select("id, contract_ref, buyer_name, epbg_expires_at")
+      .eq("epbg_status", "SUBMITTED")
+      .not("epbg_expires_at", "is", null)
+      .lte("epbg_expires_at", plus30DaysIso)
+      .gte("epbg_expires_at", nowIso)
+      .limit(5),
   ]);
 
   if (aErr) {
@@ -84,6 +110,38 @@ export async function GET() {
         .join(", ")}${unverifiedCerts.length > 4 ? "..." : ""}`,
       href: "/workspace/catalogue-vault",
     });
+  }
+
+  if (Array.isArray(expiringCerts) && expiringCerts.length > 0) {
+    blockedItems.push({
+      id: "vault-expiring",
+      title: `${expiringCerts.length} Verified Certificate(s) Expiring Within 30 Days`,
+      statusLabel: "Renewal Warning",
+      detail: expiringCerts.map((c) => `${c.cert_name} (${String(c.expires_at).slice(0, 10)})`).join(", "),
+      href: "/workspace/catalogue-vault",
+    });
+  }
+
+  if (companyRow?.msme_category === "UNCONFIRMED") {
+    blockedItems.push({
+      id: "msme-unconfirmed",
+      title: "MSME Category is UNCONFIRMED",
+      statusLabel: "FIX — Udyam Check",
+      detail: "Confirm Micro / Small / Medium status in Vault so MSE preference & EMD waivers evaluate accurately.",
+      href: "/workspace/catalogue-vault",
+    });
+  }
+
+  if (Array.isArray(expiringEpbgs) && expiringEpbgs.length > 0) {
+    for (const ep of expiringEpbgs) {
+      blockedItems.push({
+        id: `epbg-${ep.id}`,
+        title: `ePBG Renewal/Release Due: ${ep.contract_ref}`,
+        statusLabel: "ePBG < 30 Days",
+        detail: `${ep.buyer_name} — expires ${String(ep.epbg_expires_at).slice(0, 10)}`,
+        href: "/workspace/post-award",
+      });
+    }
   }
 
   if (Array.isArray(fixMatrixRows)) {
