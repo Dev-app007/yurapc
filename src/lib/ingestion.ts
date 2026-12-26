@@ -501,9 +501,17 @@ function detectPortalAndBidHints(combined: string): {
   }
 
   const buyerMatch = combined.match(
-    /(?:Buyer|Organisation\s*Name|Organization\s*Name|Organisation|Organization|Department\s*Name|Department|Ministry)\s*[:\-]\s*([^\n\r]{3,100})/i
+    /(?:Buyer|Organisation\s*Name|Organization\s*Name|Organisation|Organization|Department\s*Name|Department|Ministry)\s*[:\-]\s*([^\n\r]{3,140})/i
   );
-  const buyerName = buyerMatch?.[1]?.trim() || null;
+  const rawBuyer = buyerMatch?.[1]?.trim() || null;
+  const buyerName = rawBuyer
+    ? rawBuyer
+        .replace(
+          /\s+(?:State(?:\s*Name)?|Ministry(?:\s*\/\s*State(?:\s*Name)?)?|Department(?:\s*Name)?|Estimated\s*Value|Bid\s*(?:End|Start|No\.?|Value)|Closing|EMD|Page|Category)\s*[:\-].*$/i,
+          ""
+        )
+        .trim() || null
+    : null;
 
   const stateLineMatch = combined.match(
     /(?:Ministry\s*\/\s*State\s*Name|State\s*Name|State)\s*[:\-]\s*([^\n\r]{2,40})/i

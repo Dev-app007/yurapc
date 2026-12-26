@@ -78,10 +78,11 @@ Closing Date: 31-12-2026 17:30`
     expect(hints.detectedClosingIst).toBe("2026-12-30 17:00");
 
     const cpppHints = extractDigitalPdfHints(
-      "eProcure CPPP Tender ID: 2026_NIC_778899_1\nDepartment: PWD Telangana"
+      "eProcure CPPP Tender ID: 2026_NIC_778899_1 Department: PWD Telangana State Name: Telangana"
     );
     expect(cpppHints.detectedPortal).toBe("CPPP");
     expect(cpppHints.detectedBidNumber).toBe("2026_NIC_778899_1");
+    expect(cpppHints.detectedBuyer).toBe("PWD Telangana");
     expect(cpppHints.detectedStateCode).toBe("TG");
 
     const hashA = computeBufferSha256(new Uint8Array([1, 2, 3, 4]));
