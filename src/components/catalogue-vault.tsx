@@ -515,16 +515,44 @@ export function CatalogueVaultWorkspace() {
 
           {/* 10 Compliance Certificates Grid */}
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <CardTitle>
-                Compliance Certificates ({certificates.length} Listed on yurapc.com)
+                Compliance Certificates ({verifiedCount}/{certificates.length} Verified)
               </CardTitle>
+              <div className="flex items-center gap-3">
+                <div className="h-2 w-36 overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--status-go)] transition-all duration-500"
+                    style={{
+                      width: `${
+                        certificates.length > 0
+                          ? Math.round((verifiedCount / certificates.length) * 100)
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+                <span className="tabular-nums font-mono text-xs font-semibold text-[var(--text-secondary)]">
+                  {certificates.length > 0
+                    ? Math.round((verifiedCount / certificates.length) * 100)
+                    : 0}
+                  %
+                </span>
+              </div>
             </CardHeader>
             <CardContent className="grid gap-3 md:grid-cols-2">
               {certEvaluations.map(({ cert, eval: ev }) => (
                 <div
                   key={cert.cert_code}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4"
+                  className={`flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-subtle)] border-l-4 bg-[var(--bg-canvas)] p-4 transition-all duration-150 hover:shadow-[var(--shadow-card)] ${
+                    ev.effectiveStatus === "VERIFIED"
+                      ? ev.warningLevel === "expiring_30d" || ev.warningLevel === "expiring_60d"
+                        ? "border-l-[var(--brand-gold)]"
+                        : "border-l-[var(--status-go)]"
+                      : ev.effectiveStatus === "EXPIRED"
+                      ? "border-l-[var(--status-nogo)]"
+                      : "border-l-[var(--status-fix)]"
+                  }`}
                 >
                   <div className="flex flex-col gap-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -709,7 +737,10 @@ export function CatalogueVaultWorkspace() {
 
           <div className="grid gap-3 md:grid-cols-2">
             {filteredProducts.map((prod) => (
-              <Card key={prod.model_code}>
+              <Card
+                key={prod.model_code}
+                className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]"
+              >
                 <CardContent className="flex flex-col gap-3 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>

@@ -305,60 +305,70 @@ export function PricingDeskWorkspace() {
 
       {/* Top Financial KPI Summary */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="text-xs text-[var(--text-secondary)]">Landed Cost / Unit</div>
-            <div className="mt-1 text-lg font-bold">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">Landed Cost / Unit</div>
+            <div className="mt-1.5 tabular-nums text-xl font-bold tracking-tight">
               {formatInrExact(breakdown.landedCostPerUnitInr)}
             </div>
-            <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Lot Total: {formatInrLakhCrore(breakdown.totalLandedCostInr)} ({quantity} units)
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="text-xs text-[var(--text-secondary)]">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">
               Quoted Offer (Ex-GST / Incl. {gstPercent}% GST)
             </div>
-            <div className="mt-1 text-lg font-bold">
+            <div className="mt-1.5 tabular-nums text-xl font-bold tracking-tight">
               {formatInrExact(breakdown.quotedExGstUnitInr)} /{" "}
               <span className="text-[var(--brand-blue)]">
                 {formatInrExact(breakdown.quotedInclGstUnitInr)}
               </span>
             </div>
-            <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Total Bid (Incl. GST):{" "}
               <strong>{formatInrLakhCrore(breakdown.totalQuotedInclGstInr)}</strong>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="text-xs text-[var(--text-secondary)]">Gross Margin vs Floor</div>
-            <div className="mt-1 flex items-center gap-2 text-lg font-bold">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">Gross Margin vs Floor</div>
+            <div className="mt-1.5 flex items-center gap-2 tabular-nums text-xl font-bold tracking-tight">
               <span>{breakdown.realizedMarginPercent}%</span>
               <Badge variant={breakdown.belowMarginFloor ? "nogo" : "go"}>
                 <span>Floor: {minMarginFloorPercent}%</span>
               </Badge>
             </div>
-            <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  breakdown.belowMarginFloor ? "bg-[var(--status-nogo)]" : "bg-[var(--status-go)]"
+                }`}
+                style={{
+                  width: `${Math.min(100, Math.max(0, breakdown.realizedMarginPercent * 3))}%`,
+                }}
+              />
+            </div>
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Lot Gross Profit: {formatInrLakhCrore(breakdown.totalProfitInr)}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="pt-4">
-            <div className="text-xs text-[var(--text-secondary)]">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">
               Reverse Auction Walk-Away Floor
             </div>
-            <div className="mt-1 text-lg font-bold text-[var(--status-fix)]">
+            <div className="mt-1.5 tabular-nums text-xl font-bold tracking-tight text-[var(--status-fix)]">
               {formatInrExact(breakdown.raWalkawayFloorInclGstUnitInr)}
             </div>
-            <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            <div className="mt-1 tabular-nums text-xs text-[var(--text-secondary)]">
               Ex-GST Floor: {formatInrExact(breakdown.raWalkawayFloorExGstUnitInr)} (Incl. GST)
             </div>
           </CardContent>

@@ -492,7 +492,7 @@ export function PipelineWorkspace() {
             return (
               <div
                 key={stage}
-                className="flex w-76 shrink-0 flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                className="flex w-76 shrink-0 flex-col rounded-2xl border border-[var(--border-subtle)] border-t-4 border-t-[var(--brand-blue)]/70 bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
               >
                 <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-2.5">
                   <div className="flex items-center gap-2">
