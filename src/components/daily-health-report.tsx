@@ -22,6 +22,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface AlertItemRow {
   id: number;
@@ -271,10 +272,11 @@ export function DailyHealthReportView() {
         </CardHeader>
         <CardContent className="flex flex-col gap-2.5">
           {alerts.length === 0 ? (
-            <p className="text-sm text-[var(--text-secondary)]">
-              No active alerts yet. Click <strong>Run 7d/3d/24h Alert Check</strong> above to scan
-              your imported tenders.
-            </p>
+            <EmptyState
+              icon={BellRing}
+              title="No Active Deadline Alerts"
+              description="Click Run 7d/3d/24h Alert Check above to sweep all active tenders and source connections in IST."
+            />
           ) : (
             alerts.map((a) => (
               <div
@@ -345,9 +347,15 @@ export function DailyHealthReportView() {
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
           {!report || report.runs.length === 0 ? (
-            <p className="p-5 text-sm text-[var(--text-secondary)]">
-              No intake runs logged on {dateIst} IST yet.
-            </p>
+            <div className="p-5">
+              <EmptyState
+                icon={Activity}
+                title={`No Intake Runs Logged on ${dateIst} IST`}
+                description="Import a tender CSV, bid PDF, alert email, or approved notice URL to record intake source runs and duplicate counts."
+                actionLabel="Open Tender Intake"
+                actionHref="/workspace/intake"
+              />
+            </div>
           ) : (
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] uppercase text-[var(--text-secondary)]">
