@@ -50,7 +50,9 @@ export async function POST(
 
   const { data: existing, error: findErr } = await admin
     .from("tenders")
-    .select("id, portal_name, bid_number, stage, skip_reason")
+    .select(
+      "id, portal_name, bid_number, title, buyer_name, estimated_value_inr, emd_amount_inr, stage, skip_reason, is_sample_data"
+    )
     .eq("id", tenderId)
     .maybeSingle();
 
@@ -91,5 +93,54 @@ export async function POST(
     after_data: { stage: parsed.data.stage, skip_reason: nextSkipReason },
   });
 
-  return NextResponse.json({ tender: updated });
+  let postAwardContractCreated = false;
+  if (parsed.data.stage === "Won") {
+    const contractRef = `${existing.portal_name}-${existing.bid_number}`;
+    const { data: existingContract, error: checkErr } = await admin
+      .from("post_award_contracts")
+      .select("id")
+      .eq("contract_ref", contractRef)
+      .maybeSingle();
+
+    const missingPostAwardTable = Boolean(
+      checkErr && (checkErr.message.includes("schema cache") || checkErr.message.includes("does not exist"))
+    );
+
+    if (!missingPostAwardTable && !checkErr && !existingContract) {
+      const estValue = Number(existing.estimated_value_inr ?? 0);
+      const emdValue = Number(existing.emd_amount_inr ?? 0);
+      const { data: insertedContract, error: insContractErr } = await admin
+        .from("post_award_contracts")
+        .insert({
+          tender_id: tenderId,
+          contract_ref: contractRef,
+          buyer_name: existing.buyer_name,
+          contract_value_inr: estValue > 0 ? estValue : 0,
+          epbg_amount_inr: estValue > 0 ? Math.round(estValue * 0.05) : 0,
+          epbg_status: "PENDING",
+          delivery_status: "SCHEDULED",
+          emd_amount_inr: emdValue > 0 ? emdValue : 0,
+          emd_status: emdValue > 0 ? "HELD" : "NOT_APPLICABLE",
+          is_sample_data: Boolean(existing.is_sample_data),
+          updated_by: auth.profile.userId,
+          updated_at: new Date().toISOString(),
+        })
+        .select("id")
+        .maybeSingle();
+
+      if (!insContractErr && insertedContract) {
+        postAwardContractCreated = true;
+        await admin.from("audit_logs").insert({
+          actor_user_id: auth.profile.userId,
+          actor_role: auth.profile.role,
+          action: "POST_AWARD_AUTO_CREATED",
+          entity_type: "post_award_contracts",
+          entity_id: String(insertedContract.id),
+          summary: `Auto-created Post-Award tracker record ${contractRef} (${existing.buyer_name}) when tender moved to Won.`,
+        });
+      }
+    }
+  }
+
+  return NextResponse.json({ tender: updated, postAwardContractCreated });
 }

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   FileDiff,
   FileSpreadsheet,
   FileText,
+  Globe,
   Lock,
   Mail,
   Radio,
@@ -31,7 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-type IntakeTab = "csv" | "email" | "pdf" | "feed" | "corrigenda" | "matching";
+type IntakeTab = "csv" | "email" | "pdf" | "feed" | "public_notice" | "corrigenda" | "matching";
 
 interface LiveTenderRow {
   id: number;
@@ -82,6 +84,7 @@ interface LiveCorrigendumRow {
 
 export function IntakeCenter() {
   const { role, liveUser } = useBidCommandShell();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<IntakeTab>("pdf");
 
   const [csvText, setCsvText] = useState("");
@@ -99,6 +102,20 @@ export function IntakeCenter() {
   const [pdfValue, setPdfValue] = useState("");
   const [pdfClosing, setPdfClosing] = useState("");
   const [inspectingPdf, setInspectingPdf] = useState(false);
+
+  // Lawyer-Approved Public Notice state
+  const [publicNoticeGate, setPublicNoticeGate] = useState<{
+    canRun: boolean;
+    legalApprovedBy: string | null;
+    isEnabled: boolean;
+  }>({ canRun: false, legalApprovedBy: null, isEnabled: false });
+  const [publicUrl, setPublicUrl] = useState("");
+  const [publicPortal, setPublicPortal] = useState("");
+  const [publicBidNo, setPublicBidNo] = useState("");
+  const [publicTitle, setPublicTitle] = useState("");
+  const [publicBuyer, setPublicBuyer] = useState("");
+  const [publicValue, setPublicValue] = useState("");
+  const [publicClosing, setPublicClosing] = useState("");
 
   // Corrigendum form state
   const [corrTenderId, setCorrTenderId] = useState<number | "">("");
@@ -130,6 +147,7 @@ export function IntakeCenter() {
     tone: "go" | "fix" | "nogo";
     title: string;
     details: string[];
+    qualifyTenderId?: number | null;
   } | null>(null);
 
   const [tenders, setTenders] = useState<LiveTenderRow[]>([]);
@@ -167,6 +185,18 @@ export function IntakeCenter() {
       .catch(() => {
         // Silent fallback
       });
+
+    fetch("/api/intake/public-notice")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setPublicNoticeGate({
+          canRun: Boolean(data.canRun),
+          legalApprovedBy: data.source?.legal_approved_by ?? null,
+          isEnabled: Boolean(data.source?.is_enabled),
+        });
+      })
+      .catch(() => {});
   }, [liveUser]);
 
   useEffect(() => {
@@ -273,8 +303,7 @@ export function IntakeCenter() {
     loadLiveTenders();
   };
 
-  const runPdfImport = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executePdfImport = async (autoQualify: boolean) => {
     if (!pdfFile) {
       setFeedback({
         tone: "nogo",
@@ -301,9 +330,9 @@ export function IntakeCenter() {
       body: formData,
     });
     const data = await res.json().catch(() => ({}));
-    setBusy(false);
 
     if (!res.ok) {
+      setBusy(false);
       setFeedback({
         tone: "nogo",
         title: data.error ?? "PDF upload failed",
@@ -312,10 +341,96 @@ export function IntakeCenter() {
       return;
     }
 
+    const createdTenderId = data.insertedTenders?.[0]?.id as number | undefined;
+    if (autoQualify && createdTenderId) {
+      const extRes = await fetch("/api/extractions/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenderId: createdTenderId,
+          mode: "stored_document",
+        }),
+      });
+      const extJson = await extRes.json().catch(() => ({}));
+
+      if (extRes.ok && Array.isArray(extJson.extractions)) {
+        await fetch("/api/qualification/matrix", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "evaluate",
+            tenderId: createdTenderId,
+            tenderTitle: pdfTitle || pdfBidNo,
+            closingAt: pdfClosing || null,
+            previewExtractions: extJson.extractions,
+          }),
+        }).catch(() => {});
+      }
+      setBusy(false);
+      router.push(`/workspace/qualification?tenderId=${createdTenderId}`);
+      return;
+    }
+
+    setBusy(false);
     setFeedback({
       tone: "go",
       title: `PDF saved to Private Storage & linked (${data.insertedCount} new, ${data.duplicateCount} already existed)`,
       details: [],
+      qualifyTenderId: createdTenderId ?? null,
+    });
+    loadLiveTenders();
+  };
+
+  const runPdfImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executePdfImport(false);
+  };
+
+  const runPublicNoticeImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setFeedback(null);
+    const res = await fetch("/api/intake/public-notice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        noticeUrl: publicUrl,
+        portalName: publicPortal || undefined,
+        bidNumber: publicBidNo || undefined,
+        title: publicTitle || undefined,
+        buyerName: publicBuyer || undefined,
+        estimatedValue: publicValue || undefined,
+        closingAt: publicClosing || undefined,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+
+    if (!res.ok) {
+      if (data.detected) {
+        if (data.detected.portalName && !publicPortal) setPublicPortal(data.detected.portalName);
+        if (data.detected.bidNumber && !publicBidNo) setPublicBidNo(data.detected.bidNumber);
+        if (data.detected.title && !publicTitle) setPublicTitle(data.detected.title);
+        if (data.detected.buyerName && !publicBuyer) setPublicBuyer(data.detected.buyerName);
+        if (data.detected.estimatedValueInr && !publicValue) {
+          setPublicValue(String(data.detected.estimatedValueInr));
+        }
+        if (data.detected.closingAt && !publicClosing) setPublicClosing(data.detected.closingAt);
+      }
+      setFeedback({
+        tone: "nogo",
+        title: data.error ?? "Public notice import blocked",
+        details: [],
+      });
+      return;
+    }
+
+    const createdId = data.insertedTenders?.[0]?.id as number | undefined;
+    setFeedback({
+      tone: "go",
+      title: `Approved Public Notice Imported (${data.insertedCount} new, ${data.duplicateCount} duplicate(s) skipped)`,
+      details: (data.duplicatesSkipped ?? []).map((d: { reason: string }) => d.reason),
+      qualifyTenderId: createdId ?? null,
     });
     loadLiveTenders();
   };
@@ -523,6 +638,15 @@ export function IntakeCenter() {
               • {line}
             </p>
           ))}
+          {feedback.qualifyTenderId && (
+            <div className="pl-6 pt-1">
+              <Link href={`/workspace/qualification?tenderId=${feedback.qualifyTenderId}`}>
+                <Button size="sm" variant="secondary">
+                  Open in AI Qualification →
+                </Button>
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
@@ -560,6 +684,14 @@ export function IntakeCenter() {
           >
             <Radio className="h-4 w-4" />
             Licensed Feed
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === "public_notice" ? "primary" : "secondary"}
+            onClick={() => setActiveTab("public_notice")}
+          >
+            <Globe className="h-4 w-4" />
+            Public Notice
           </Button>
           <Button
             size="sm"
@@ -764,9 +896,16 @@ export function IntakeCenter() {
                 placeholder="Closing Date IST (YYYY-MM-DD HH:mm)"
                 className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
               />
-              <div className="col-span-full flex justify-end">
-                <Button type="submit" disabled={busy || !liveUser}>
+              <div className="col-span-full flex flex-wrap justify-end gap-2">
+                <Button type="submit" variant="secondary" disabled={busy || !liveUser}>
                   {busy ? "Uploading..." : "Upload PDF & Save Tender"}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy || !liveUser}
+                  onClick={() => executePdfImport(true)}
+                >
+                  {busy ? "Running AI..." : "Import & Run AI Qualification →"}
                 </Button>
               </div>
             </form>
@@ -792,6 +931,88 @@ export function IntakeCenter() {
                 </Link>
               </div>
             </div>
+          )}
+
+          {activeTab === "public_notice" && (
+            <form onSubmit={runPublicNoticeImport} className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <Badge variant={publicNoticeGate.canRun ? "go" : "nogo"}>
+                    {publicNoticeGate.canRun ? (
+                      <CheckCircle2 className="h-3 w-3" />
+                    ) : (
+                      <Lock className="h-3 w-3" />
+                    )}
+                    <span>
+                      {publicNoticeGate.canRun
+                        ? `Approved by ${publicNoticeGate.legalApprovedBy}`
+                        : "Locked — Lawyer Sign-Off Required (Rule #2)"}
+                    </span>
+                  </Badge>
+                </div>
+                <Link href="/admin" className="font-semibold text-[var(--brand-blue)] hover:underline">
+                  Configure Lawyer Approval in Admin →
+                </Link>
+              </div>
+
+              <input
+                type="url"
+                required
+                value={publicUrl}
+                onChange={(e) => setPublicUrl(e.target.value)}
+                placeholder="https://... (Lawyer-approved public non-login tender notice URL)"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+              />
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <input
+                  type="text"
+                  value={publicPortal}
+                  onChange={(e) => setPublicPortal(e.target.value)}
+                  placeholder="Optional Portal Override"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={publicBidNo}
+                  onChange={(e) => setPublicBidNo(e.target.value)}
+                  placeholder="Optional Bid Number Override"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={publicBuyer}
+                  onChange={(e) => setPublicBuyer(e.target.value)}
+                  placeholder="Optional Buyer Name Override"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={publicTitle}
+                  onChange={(e) => setPublicTitle(e.target.value)}
+                  placeholder="Optional Tender Title"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={publicValue}
+                  onChange={(e) => setPublicValue(e.target.value)}
+                  placeholder="Optional Value (e.g. 24 L)"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={publicClosing}
+                  onChange={(e) => setPublicClosing(e.target.value)}
+                  placeholder="Optional Closing IST (YYYY-MM-DD HH:mm)"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" disabled={busy || !liveUser}>
+                  {busy ? "Fetching..." : "Fetch Public Notice & Import"}
+                </Button>
+              </div>
+            </form>
           )}
 
           {activeTab === "corrigenda" && (

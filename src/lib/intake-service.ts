@@ -68,7 +68,12 @@ export async function ensurePrivateTenderBucket(admin: SupabaseClient): Promise<
 export async function runTenderIntakeBatch(params: {
   admin: SupabaseClient;
   profile: AuthenticatedProfile;
-  sourceKey: "csv_upload" | "pdf_upload" | "alert_email" | "licensed_feed";
+  sourceKey:
+    | "csv_upload"
+    | "pdf_upload"
+    | "alert_email"
+    | "licensed_feed"
+    | "approved_public_page";
   candidates: NormalizedTenderInput[];
   invalidCount?: number;
   pdfAttachment?: {
@@ -79,10 +84,10 @@ export async function runTenderIntakeBatch(params: {
 }): Promise<IntakeExecutionSummary> {
   const { admin, profile, sourceKey, candidates, invalidCount = 0, pdfAttachment } = params;
 
-  // 1. Verify source plug-in is switched ON
+  // 1. Verify source plug-in is switched ON (and lawyer-approved for public pages)
   const { data: source, error: sourceErr } = await admin
     .from("tender_sources")
-    .select("id, source_key, display_name, source_type, is_enabled")
+    .select("id, source_key, display_name, source_type, is_enabled, legal_approved_by, legal_approved_at")
     .eq("source_key", sourceKey)
     .maybeSingle();
 
@@ -122,6 +127,34 @@ export async function runTenderIntakeBatch(params: {
       insertedTenders: [],
       duplicatesSkipped: [],
       error: `${source.display_name} is currently turned OFF in Admin. Switch it ON first to import from this source.`,
+    };
+  }
+
+  if (
+    sourceKey === "approved_public_page" &&
+    (!String(source.legal_approved_by ?? "").trim() || !source.legal_approved_at)
+  ) {
+    await admin.from("audit_logs").insert({
+      actor_user_id: profile.userId,
+      actor_role: profile.role,
+      action: "INTAKE_BLOCKED_LEGAL_APPROVAL_MISSING",
+      entity_type: "tender_sources",
+      entity_id: sourceKey,
+      summary: "Blocked approved_public_page intake because lawyer sign-off is missing.",
+    });
+
+    return {
+      ok: false,
+      status: 403,
+      sourceKey,
+      receivedCount: candidates.length,
+      insertedCount: 0,
+      duplicateCount: 0,
+      ignoredCount: invalidCount,
+      insertedTenders: [],
+      duplicatesSkipped: [],
+      error:
+        "Rule #2 Block: Approved Public Notice Pages require Lawyer Sign-Off name and date in Admin before running.",
     };
   }
 
