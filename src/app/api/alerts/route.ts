@@ -35,6 +35,7 @@ export async function GET() {
     { data: fixMatrixRows },
     { data: openClarifications },
     { data: expiringEpbgs },
+    { data: pendingMafDeals },
   ] = await Promise.all([
     admin
       .from("tender_alerts")
@@ -91,6 +92,12 @@ export async function GET() {
       .not("epbg_expires_at", "is", null)
       .lte("epbg_expires_at", plus30DaysIso)
       .gte("epbg_expires_at", nowIso)
+      .limit(5),
+    admin
+      .from("si_deal_registrations")
+      .select("id, portal_name, bid_number, buyer_name, model_code, maf_sla_due_at")
+      .eq("deal_status", "MAF_REQUESTED")
+      .order("maf_sla_due_at", { ascending: true, nullsFirst: false })
       .limit(5),
   ]);
 
@@ -164,6 +171,19 @@ export async function GET() {
         statusLabel: "Urgent Buyer Reply",
         detail: `Due ${clr.response_due_at}`,
         href: "/workspace/qualification",
+      });
+    }
+  }
+
+  if (Array.isArray(pendingMafDeals) && pendingMafDeals.length > 0) {
+    for (const deal of pendingMafDeals) {
+      const dueStr = deal.maf_sla_due_at ? String(deal.maf_sla_due_at).slice(0, 10) : "SLA Unset";
+      blockedItems.push({
+        id: `maf-${deal.id}`,
+        title: `Partner MAF Pending: ${deal.bid_number} (${deal.model_code})`,
+        statusLabel: "MAF SLA Action",
+        detail: `${deal.buyer_name} (${deal.portal_name}) — due ${dueStr}`,
+        href: "/workspace/partner-portal",
       });
     }
   }

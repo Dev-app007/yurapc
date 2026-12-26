@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  aggregateBuyerInsights,
   aggregateRivalProfiles,
   computeGapToL1Percent,
   formatRateWithSampleSize,
@@ -26,6 +27,16 @@ describe("Phase 4 Step 4.1 — Published Results & Rival Profiles (Mandatory Sam
     const gamma = profiles.find((p) => p.bidderName.includes("Gamma"))!;
     expect(gamma.technicalPassDisplay).toBe("50.0% (n = 2)");
     expect(gamma.rejectionReasons[0]).toContain("BIS CRS");
+
+    const buyerSummaries = aggregateBuyerInsights(TEST_PUBLISHED_RESULTS);
+    expect(buyerSummaries.length).toBeGreaterThan(0);
+    const pwdBuyer = buyerSummaries.find((b) => b.stateCode === "MH");
+    expect(pwdBuyer).toBeDefined();
+    expect(pwdBuyer?.distinctTenders).toBe(1);
+    expect(pwdBuyer?.l1SampleSize).toBe(1);
+    expect(pwdBuyer?.lowestL1Inr).toBe(44850);
+    expect(pwdBuyer?.medianL1Inr).toBe(44850);
+    expect(pwdBuyer?.topWinnerName).toContain("Alpha");
   });
 
   it("parses published results CSV and computes % gap to L1 cleanly", () => {

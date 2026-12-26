@@ -40,6 +40,23 @@ export interface RivalProfileSummary {
   isSampleOnly: boolean;
 }
 
+export interface BuyerInsightSummary {
+  buyerKey: string;
+  buyerName: string;
+  stateCode: string;
+  distinctTenders: number;
+  totalSubmissions: number;
+  technicalPassRatePct: number | null;
+  technicalPassDisplay: string;
+  topWinnerName: string | null;
+  topWinnerWins: number;
+  lowestL1Inr: number | null;
+  medianL1Inr: number | null;
+  avgL1Inr: number | null;
+  l1SampleSize: number;
+  commonRejections: string[];
+}
+
 /**
  * Identify YURAPC / Yuratech Global Private Limited rows reliably across published portal outcomes.
  */
@@ -285,4 +302,112 @@ export function aggregateRivalProfiles(
   }
 
   return summaries.sort((a, b) => b.wins - a.wins || b.totalBids - a.totalBids);
+}
+
+function computeMedian(sortedNums: number[]): number | null {
+  if (sortedNums.length === 0) return null;
+  const mid = Math.floor(sortedNums.length / 2);
+  if (sortedNums.length % 2 === 1) {
+    return sortedNums[mid];
+  }
+  return (sortedNums[mid - 1] + sortedNums[mid]) / 2;
+}
+
+/**
+ * Aggregate real buyer & state L1 price benchmarks and top winning bidders from published outcomes.
+ */
+export function aggregateBuyerInsights(
+  results: PublishedResultRecord[]
+): BuyerInsightSummary[] {
+  const byBuyer = new Map<string, PublishedResultRecord[]>();
+  for (const row of results) {
+    const buyerName = (row.buyer_name || "Public Buyer").trim();
+    const stateCode = (row.state_code || "IN").trim().toUpperCase();
+    const key = `${buyerName}::${stateCode}`;
+    const list = byBuyer.get(key) ?? [];
+    list.push(row);
+    byBuyer.set(key, list);
+  }
+
+  const summaries: BuyerInsightSummary[] = [];
+  for (const [buyerKey, rows] of byBuyer.entries()) {
+    const buyerName = (rows[0]?.buyer_name || "Public Buyer").trim();
+    const stateCode = (rows[0]?.state_code || "IN").trim().toUpperCase();
+    const tenderKeys = new Set(rows.map((r) => `${r.portal_name}::${r.bid_number}`));
+
+    const totalSubmissions = rows.length;
+    const technicalPasses = rows.filter((r) => r.technical_qualified).length;
+    const passRatePct =
+      totalSubmissions > 0 ? (technicalPasses / totalSubmissions) * 100 : null;
+
+    // Deduplicate L1 prices per tender so multi-bidder tenders do not overweight L1 benchmarks
+    const l1ByTender = new Map<string, number>();
+    const winCounts = new Map<string, number>();
+    const rejectionCounts = new Map<string, number>();
+
+    for (const row of rows) {
+      const tKey = `${row.portal_name}::${row.bid_number}`;
+      if (
+        typeof row.l1_unit_price_incl_gst_inr === "number" &&
+        Number.isFinite(row.l1_unit_price_incl_gst_inr) &&
+        row.l1_unit_price_incl_gst_inr > 0 &&
+        !l1ByTender.has(tKey)
+      ) {
+        l1ByTender.set(tKey, row.l1_unit_price_incl_gst_inr);
+      }
+      if (row.won_contract) {
+        const w = row.bidder_name.trim();
+        winCounts.set(w, (winCounts.get(w) ?? 0) + 1);
+      }
+      if (row.rejection_reason && row.rejection_reason.trim()) {
+        const reason = row.rejection_reason.trim();
+        rejectionCounts.set(reason, (rejectionCounts.get(reason) ?? 0) + 1);
+      }
+    }
+
+    let topWinnerName: string | null = null;
+    let topWinnerWins = 0;
+    for (const [bidder, count] of winCounts.entries()) {
+      if (count > topWinnerWins) {
+        topWinnerName = bidder;
+        topWinnerWins = count;
+      }
+    }
+
+    const l1Prices = Array.from(l1ByTender.values()).sort((a, b) => a - b);
+    const l1SampleSize = l1Prices.length;
+    const lowestL1Inr = l1SampleSize > 0 ? l1Prices[0] : null;
+    const medianL1Val = computeMedian(l1Prices);
+    const avgL1Val =
+      l1SampleSize > 0
+        ? l1Prices.reduce((acc, v) => acc + v, 0) / l1SampleSize
+        : null;
+
+    const commonRejections = Array.from(rejectionCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([reason]) => reason);
+
+    summaries.push({
+      buyerKey,
+      buyerName,
+      stateCode,
+      distinctTenders: tenderKeys.size,
+      totalSubmissions,
+      technicalPassRatePct:
+        passRatePct !== null ? Math.round(passRatePct * 10) / 10 : null,
+      technicalPassDisplay: formatRateWithSampleSize(passRatePct, totalSubmissions),
+      topWinnerName,
+      topWinnerWins,
+      lowestL1Inr,
+      medianL1Inr: medianL1Val !== null ? Math.round(medianL1Val * 100) / 100 : null,
+      avgL1Inr: avgL1Val !== null ? Math.round(avgL1Val * 100) / 100 : null,
+      l1SampleSize,
+      commonRejections,
+    });
+  }
+
+  return summaries.sort(
+    (a, b) => b.distinctTenders - a.distinctTenders || b.totalSubmissions - a.totalSubmissions
+  );
 }

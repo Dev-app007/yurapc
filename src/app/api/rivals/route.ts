@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseInrAmount } from "@/lib/ingestion";
 import { inferRuleProposalFromRejection } from "@/lib/post-award-rejections";
 import {
+  aggregateBuyerInsights,
   aggregateRivalProfiles,
   computeGapToL1Percent,
   parsePublishedResultsCsv,
@@ -64,6 +65,7 @@ export async function GET() {
     needsPhase4Sql,
     results,
     rivalProfiles: aggregateRivalProfiles(results),
+    buyerInsights: aggregateBuyerInsights(results),
   });
 }
 

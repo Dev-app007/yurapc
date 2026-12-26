@@ -22,8 +22,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
 import {
+  aggregateBuyerInsights,
   aggregateRivalProfiles,
   isYurapcSelfBidder,
+  type BuyerInsightSummary,
   type PublishedResultRecord,
   type RivalProfileSummary,
 } from "@/lib/rivals";
@@ -56,6 +58,7 @@ export function RivalsExplorer() {
 
   const [saving, setSaving] = useState(false);
   const [showAllProfiles, setShowAllProfiles] = useState(false);
+  const [showAllBuyers, setShowAllBuyers] = useState(false);
   const [showAllLedger, setShowAllLedger] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -100,6 +103,11 @@ export function RivalsExplorer() {
 
   const rivalProfiles: RivalProfileSummary[] = useMemo(
     () => aggregateRivalProfiles(filteredResults),
+    [filteredResults]
+  );
+
+  const buyerInsights: BuyerInsightSummary[] = useMemo(
+    () => aggregateBuyerInsights(filteredResults),
     [filteredResults]
   );
 
@@ -449,6 +457,89 @@ export function RivalsExplorer() {
           </table>
         </CardContent>
       </Card>
+
+      {/* Buyer & State L1 Strategy Matrix */}
+      {buyerInsights.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base">
+              Buyer &amp; State L1 Strategy ({buyerInsights.length} Buyer-State Markets)
+            </CardTitle>
+            {buyerInsights.length > 12 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setShowAllBuyers((prev) => !prev)}
+              >
+                {showAllBuyers ? "Show Top 12" : `Show All ${buyerInsights.length} Buyers`}
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent className="overflow-x-auto p-0">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] text-xs uppercase text-[var(--text-secondary)]">
+                <tr>
+                  <th className="px-4 py-2.5">Buyer / State</th>
+                  <th className="px-4 py-2.5">Tenders / Bids</th>
+                  <th className="px-4 py-2.5">Tech Pass Rate</th>
+                  <th className="px-4 py-2.5">Top Winner</th>
+                  <th className="px-4 py-2.5">L1 Low / Median (INR)</th>
+                  <th className="px-4 py-2.5">Common Rejection Flags</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
+                {(showAllBuyers ? buyerInsights : buyerInsights.slice(0, 12)).map((b) => (
+                  <tr key={b.buyerKey} className="align-top hover:bg-[var(--bg-muted)]/30">
+                    <td className="px-4 py-3 font-semibold text-[var(--text-primary)]">
+                      <button
+                        type="button"
+                        onClick={() => setSearchFilter(b.buyerName)}
+                        className="text-left hover:text-[var(--brand-blue)] hover:underline"
+                        title="Filter ledger & rivals by this buyer"
+                      >
+                        {b.buyerName}
+                      </button>
+                      <span className="ml-1.5 rounded bg-[var(--bg-muted)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                        {b.stateCode}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono">
+                      {b.distinctTenders} bid(s) • n = {b.totalSubmissions}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={(b.technicalPassRatePct ?? 0) >= 60 ? "go" : "fix"}>
+                        <span>{b.technicalPassDisplay}</span>
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      {b.topWinnerName ? (
+                        <span>
+                          <strong>{b.topWinnerName}</strong> ({b.topWinnerWins} win{b.topWinnerWins > 1 ? "s" : ""})
+                        </span>
+                      ) : (
+                        <span className="text-[var(--text-secondary)]">No winner recorded</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono">
+                      {b.l1SampleSize > 0 ? (
+                        <span>
+                          {formatInrExact(b.lowestL1Inr)} / {formatInrExact(b.medianL1Inr)}{" "}
+                          <span className="text-[var(--text-secondary)]">(n = {b.l1SampleSize})</span>
+                        </span>
+                      ) : (
+                        <span className="text-[var(--text-secondary)]">N/A (n = 0)</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-secondary)]">
+                      {b.commonRejections.length > 0 ? b.commonRejections.join(" | ") : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Import Published Result Form */}
       {canImport && (
