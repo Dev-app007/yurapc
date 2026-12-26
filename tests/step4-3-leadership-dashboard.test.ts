@@ -114,6 +114,7 @@ describe("Phase 4 Step 4.3 — Leadership Executive Dashboard & Complete Platfor
     expect(metrics.winRateDisplay).toBe("0.0% (n = 2)");
     expect(metrics.disqualificationThemes).toHaveLength(1);
     expect(metrics.disqualificationThemes[0]?.selfAffectedCount).toBe(1);
+    expect(metrics.disqualificationThemes[0]?.category).toBe("experience");
   });
 
   it("marks all 14 navigation modules across Phases 1–4 as Live", () => {

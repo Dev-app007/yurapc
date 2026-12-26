@@ -64,22 +64,22 @@ export function inferRuleProposalFromRejection(reason: string): {
   ruleKey: string;
 } {
   const lower = reason.toLowerCase();
-  if (/(mii|make in india|local content|udin)/i.test(lower)) {
+  if (/(?:\b(?:mii|udin)\b|make in india|local content)/i.test(lower)) {
     return { category: "mii", ruleKey: "rule_mii_local_content" };
   }
-  if (/(msme|udyam|mse)/i.test(lower)) {
+  if (/\b(?:msme|udyam|mse)\b/i.test(lower)) {
     return { category: "msme", ruleKey: "rule_msme_preference" };
   }
-  if (/(maf|oem author)/i.test(lower)) {
+  if (/(?:\bmaf\b|oem author)/i.test(lower)) {
     return { category: "oem_auth", ruleKey: "rule_oem_authorisation" };
   }
-  if (/(turnover|balance sheet|ca certificate)/i.test(lower)) {
+  if (/(?:turnover|balance sheet|ca certificate)/i.test(lower)) {
     return { category: "turnover", ruleKey: "rule_annual_turnover" };
   }
-  if (/(emd|earnest)/i.test(lower)) {
+  if (/(?:\bemd\b|earnest)/i.test(lower)) {
     return { category: "emd", ruleKey: "rule_emd_exemption" };
   }
-  if (/(bis|iso|ce|rohs|ul|bee|cert|registration|expired)/i.test(lower)) {
+  if (/(?:\b(?:bis|iso|ce|rohs|ul|bee)\b|cert|registration|expired)/i.test(lower)) {
     return { category: "certification", ruleKey: "rule_certificates_verified" };
   }
   return { category: "experience", ruleKey: "rule_past_performance" };
