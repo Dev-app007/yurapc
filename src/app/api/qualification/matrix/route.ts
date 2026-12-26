@@ -63,9 +63,57 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const rows = data ?? [];
+  let evaluation: Record<string, unknown> | null = null;
+  if (tenderId && rows.length > 0) {
+    const goCount = rows.filter((r) => r.outcome === "GO").length;
+    const fixCount = rows.filter((r) => r.outcome === "FIX").length;
+    const noGoCount = rows.filter((r) => r.outcome === "NO_GO").length;
+    const overallVerdict = noGoCount > 0 ? "NO_GO" : fixCount > 0 ? "FIX" : "GO";
+    const firstProdId = rows.find((r) => r.best_product_id)?.best_product_id as number | undefined;
+    let bestProduct: ProductRecord | null = null;
+    if (firstProdId) {
+      const { data: prod } = await admin.from("products").select("*").eq("id", firstProdId).maybeSingle();
+      if (prod) bestProduct = prod as ProductRecord;
+    }
+
+    evaluation = {
+      overallVerdict,
+      goCount,
+      fixCount,
+      noGoCount,
+      bestMatch: bestProduct
+        ? {
+            product: bestProduct,
+            fitScore: Math.round(((goCount + fixCount * 0.5) / Math.max(1, rows.length)) * 100),
+            shortfalls: Array.isArray(rows.find((r) => Array.isArray(r.spec_shortfalls) && r.spec_shortfalls.length > 0)?.spec_shortfalls)
+              ? (rows.find((r) => Array.isArray(r.spec_shortfalls) && r.spec_shortfalls.length > 0)?.spec_shortfalls ?? [])
+              : [],
+          }
+        : null,
+      runnerUps: [],
+      matrixRows: rows.map((r) => ({
+        clauseKey: `saved-${r.id}`,
+        clauseTitle: String(r.clause_title),
+        clauseText: String(r.clause_text),
+        outcome: String(r.outcome),
+        outcomeReason: String(r.outcome_reason),
+        bestProductId: r.best_product_id ?? null,
+        bestModelCode: bestProduct?.model_code ?? null,
+        specShortfalls: Array.isArray(r.spec_shortfalls) ? r.spec_shortfalls : [],
+        ownerRoleHint: "bid_manager",
+        dueAt: r.due_at ? String(r.due_at) : new Date().toISOString(),
+        sourceDoc: null,
+        sourcePage: null,
+        sourceQuote: null,
+      })),
+    };
+  }
+
   return NextResponse.json({
     needsPhase2Sql: false,
-    matrixItems: data ?? [],
+    matrixItems: rows,
+    evaluation,
   });
 }
 

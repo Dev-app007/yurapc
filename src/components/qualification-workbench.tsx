@@ -132,9 +132,7 @@ export function QualificationWorkbench() {
       const nextExtractions = Array.isArray(data.extractions)
         ? (data.extractions as ExtractionRow[])
         : [];
-      setExtractions((prev) =>
-        nextExtractions.length > 0 || prev.length === 0 ? nextExtractions : prev
-      );
+      setExtractions(nextExtractions);
       setAiLogs(
         Array.isArray(data.aiLogs) ? (data.aiLogs as Array<Record<string, unknown>>) : []
       );
@@ -176,16 +174,26 @@ export function QualificationWorkbench() {
     fetch(`/api/representations${query}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((repData) => {
-        if (!cancelled && Array.isArray(repData?.representations) && repData.representations.length > 0) {
-          setRepresentations(repData.representations);
+        if (!cancelled && repData) {
+          setRepresentations(Array.isArray(repData.representations) ? repData.representations : []);
         }
       })
       .catch(() => {});
     fetch(`/api/clarifications${query}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((clarData) => {
-        if (!cancelled && Array.isArray(clarData?.clarifications) && clarData.clarifications.length > 0) {
-          setClarifications(clarData.clarifications);
+        if (!cancelled && clarData) {
+          setClarifications(Array.isArray(clarData.clarifications) ? clarData.clarifications : []);
+        }
+      })
+      .catch(() => {});
+    fetch(`/api/qualification/matrix${query}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((matrixData) => {
+        if (!cancelled && matrixData) {
+          setMatrixEval(
+            (matrixData.evaluation as QualificationEvaluationResult | null) ?? null
+          );
         }
       })
       .catch(() => {});

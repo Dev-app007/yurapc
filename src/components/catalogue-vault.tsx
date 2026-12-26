@@ -651,7 +651,7 @@ export function CatalogueVaultWorkspace() {
             <div
               role="dialog"
               aria-modal="true"
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
             >
               <Card className="w-full max-w-md">
                 <CardHeader>
@@ -771,6 +771,26 @@ export function CatalogueVaultWorkspace() {
                     {String(prod.specs_json?.notes ?? "Confirm specs from datasheet.")}
                   </p>
 
+                  {Boolean(prod.specs_json?.cpu || prod.specs_json?.ram || prod.specs_json?.storage) && (
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      {Boolean(prod.specs_json?.cpu) && (
+                        <Badge variant="neutral">
+                          <span>CPU: {String(prod.specs_json?.cpu)}</span>
+                        </Badge>
+                      )}
+                      {Boolean(prod.specs_json?.ram) && (
+                        <Badge variant="neutral">
+                          <span>RAM: {String(prod.specs_json?.ram)}</span>
+                        </Badge>
+                      )}
+                      {Boolean(prod.specs_json?.storage) && (
+                        <Badge variant="neutral">
+                          <span>Storage: {String(prod.specs_json?.storage)}</span>
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5 text-xs">
                     <span>
                       Local Content:{" "}
@@ -800,7 +820,7 @@ export function CatalogueVaultWorkspace() {
             <div
               role="dialog"
               aria-modal="true"
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
             >
               <Card className="w-full max-w-lg">
                 <CardHeader>
