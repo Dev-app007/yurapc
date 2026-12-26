@@ -37,6 +37,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 
 interface SavedViewRecord {
   id: number;
@@ -264,40 +265,41 @@ export function PipelineWorkspace() {
   return (
     <div className="flex flex-col gap-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Tenders &amp; 10-Stage Pipeline
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+      <WorkspaceHero
+        eyebrow="Phase 1 • Stage Management"
+        title="Tenders &"
+        accentTitle="10-Stage Pipeline"
+        subtitle={
+          <>
             Track every bid from <strong>New</strong> to <strong>Won / Lost / Skipped</strong>{" "}
             (written reason mandatory to skip).
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant={viewMode === "board" ? "primary" : "secondary"}
-            onClick={() => setViewMode("board")}
-          >
-            <Kanban className="h-4 w-4" />
-            <span>Board</span>
-          </Button>
-          <Button
-            size="sm"
-            variant={viewMode === "list" ? "primary" : "secondary"}
-            onClick={() => setViewMode("list")}
-          >
-            <ListFilter className="h-4 w-4" />
-            <span>List</span>
-          </Button>
-          <Button size="sm" variant="secondary" onClick={handleExportCsv}>
-            <Download className="h-4 w-4" />
-            <span>Export CSV ({filteredTenders.length})</span>
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant={viewMode === "board" ? "primary" : "secondary"}
+              onClick={() => setViewMode("board")}
+            >
+              <Kanban className="h-4 w-4" />
+              <span>Board</span>
+            </Button>
+            <Button
+              size="sm"
+              variant={viewMode === "list" ? "primary" : "secondary"}
+              onClick={() => setViewMode("list")}
+            >
+              <ListFilter className="h-4 w-4" />
+              <span>List</span>
+            </Button>
+            <Button size="sm" variant="secondary" onClick={handleExportCsv}>
+              <Download className="h-4 w-4" />
+              <span>Export CSV ({filteredTenders.length})</span>
+            </Button>
+          </>
+        }
+      />
 
       {statusBanner && (
         <div

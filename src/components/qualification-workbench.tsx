@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { formatIstDateTime, sanitizeCsvCell } from "@/lib/formatters";
 import type { QualificationEvaluationResult } from "@/lib/qualification";
 import { ALL_INTERNAL_ROLES } from "@/lib/roles";
@@ -581,56 +582,57 @@ export function QualificationWorkbench() {
   return (
     <div className="flex flex-col gap-6">
       {/* Header & Runtime Status */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Qualify: Hindi/English PDF Reader &amp; Cited AI Extractor (Step 2.2)
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+      <WorkspaceHero
+        eyebrow="Phase 2 • Bilingual Extraction & Qualification"
+        title="Qualify:"
+        accentTitle="Hindi/English PDF & Cited AI"
+        subtitle={
+          <>
             Reads bid PDFs and ATC clauses in English or Hindi. Every extracted item strictly
             displays its <strong>source file, page number, verbatim quote, and confidence score</strong>.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={pythonWorker.status === "online" ? "go" : "fix"}>
-            <Cpu className="h-3.5 w-3.5" />
-            <span>
-              {pythonWorker.status === "online"
-                ? "Python OCR Worker Online"
-                : "Built-In Relay Active (Optional Python Worker Offline)"}
-            </span>
-          </Badge>
-          <Badge variant="gold">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Rule #3 Strict Citations</span>
-          </Badge>
-          <Link
-            href={
-              selectedTenderId
-                ? `/workspace/bid-prep?tenderId=${selectedTenderId}`
-                : "/workspace/bid-prep"
-            }
-          >
-            <Button size="sm" variant="secondary">
-              Open Bid Prep →
-            </Button>
-          </Link>
-          {(role === "leadership" || role === "finance" || role === "admin") && (
+          </>
+        }
+        actions={
+          <>
+            <Badge variant={pythonWorker.status === "online" ? "go" : "fix"}>
+              <Cpu className="h-3.5 w-3.5" />
+              <span>
+                {pythonWorker.status === "online"
+                  ? "Python OCR Worker Online"
+                  : "Built-In Relay Active (Optional Python Worker Offline)"}
+              </span>
+            </Badge>
+            <Badge variant="gold">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Rule #3 Strict Citations</span>
+            </Badge>
             <Link
               href={
                 selectedTenderId
-                  ? `/workspace/pricing?tenderId=${selectedTenderId}`
-                  : "/workspace/pricing"
+                  ? `/workspace/bid-prep?tenderId=${selectedTenderId}`
+                  : "/workspace/bid-prep"
               }
             >
-              <Button size="sm" variant="ghost">
-                Pricing Desk →
+              <Button size="sm" variant="secondary">
+                Open Bid Prep →
               </Button>
             </Link>
-          )}
-        </div>
-      </div>
+            {(role === "leadership" || role === "finance" || role === "admin") && (
+              <Link
+                href={
+                  selectedTenderId
+                    ? `/workspace/pricing?tenderId=${selectedTenderId}`
+                    : "/workspace/pricing"
+                }
+              >
+                <Button size="sm" variant="ghost">
+                  Pricing Desk →
+                </Button>
+              </Link>
+            )}
+          </>
+        }
+      />
 
       {needsPhase2Sql && (
         <PhaseSqlBanner

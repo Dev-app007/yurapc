@@ -20,6 +20,7 @@ import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { formatInrExact, sanitizeCsvCell } from "@/lib/formatters";
 import {
   aggregateBuyerInsights,
@@ -223,22 +224,23 @@ export function RivalsExplorer() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-reveal text-2xl font-extrabold tracking-tight">
-            <span className="text-gradient-brand">Rivals &amp; Published Bid Intelligence</span>{" "}
-            <span className="text-base font-semibold text-[var(--text-secondary)]">(Step 4.1)</span>
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+      <WorkspaceHero
+        eyebrow="Phase 4 • Market & Competitor Analytics"
+        title="Rivals &"
+        accentTitle="Published Bid Intelligence"
+        subtitle={
+          <>
             Track rival pass rates, wins, % gap to L1, buyers, states, models, and disqualification
             causes. Sample size <strong>(n = X)</strong> always displays beside every percentage.
-          </p>
-        </div>
-        <Badge variant="gold">
-          <Trophy className="h-3.5 w-3.5" />
-          <span>{results.length} Published Result Rows Loaded</span>
-        </Badge>
-      </div>
+          </>
+        }
+        actions={
+          <Badge variant="gold">
+            <Trophy className="h-3.5 w-3.5" />
+            <span>{results.length} Published Result Rows Loaded</span>
+          </Badge>
+        }
+      />
 
       {needsPhase4Sql && (
         <PhaseSqlBanner

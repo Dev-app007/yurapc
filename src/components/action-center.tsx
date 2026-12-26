@@ -10,6 +10,7 @@ import {
   Database,
   FileUp,
   Handshake,
+  IndianRupee,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -182,8 +183,15 @@ export function ActionCenterDashboard() {
       )}
 
       {/* Executive Command Header */}
-      <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-gradient-to-br from-[var(--bg-surface)] via-[var(--bg-surface)] to-[var(--brand-blue)]/[0.06] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
-        <div>
+      <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-gradient-to-br from-[var(--bg-surface)] via-[var(--bg-surface)] to-[var(--brand-blue)]/[0.07] p-5 shadow-[var(--shadow-card)] dark:border-white/[0.08] sm:flex-row sm:items-center">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-14 -top-14 h-40 w-40 rounded-full bg-radial from-[var(--brand-blue)]/15 via-transparent to-transparent blur-2xl"
+        />
+        <div className="relative z-10">
+          <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--brand-blue)]">
+            YURAPC • Tender Intelligence &amp; Bid Operations
+          </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-reveal text-2xl font-extrabold tracking-tight">
               Home — <span className="text-gradient-brand">Bid Command Center</span>
@@ -194,21 +202,21 @@ export function ActionCenterDashboard() {
             </Badge>
           </div>
           <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
-            Real-time operational cockpit for YURAPC:{" "}
+            Real-time operational cockpit:{" "}
             <strong className="text-[var(--text-primary)]">What closes soon</strong>,{" "}
             <strong className="text-[var(--text-primary)]">what is blocked</strong>, and{" "}
             <strong className="text-[var(--text-primary)]">who must act</strong>.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative z-10 flex flex-wrap items-center gap-2.5">
           {liveUser && (
             <Button size="sm" variant="secondary" disabled={busy} onClick={runAlertCheck}>
               <RefreshCw className="h-3.5 w-3.5" />
               <span>Sync 7d/3d/24h Alerts</span>
             </Button>
           )}
-          <div className="flex flex-col items-start gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs sm:items-end">
+          <div className="flex flex-col items-start gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 px-3.5 py-2 text-xs shadow-2xs sm:items-end">
             <div className="flex items-center gap-1.5 font-semibold">
               <Database className="h-3.5 w-3.5 text-[var(--brand-blue)]" />
               <span>
@@ -223,6 +231,99 @@ export function ActionCenterDashboard() {
             </p>
           </div>
         </div>
+      </div>
+
+      {/* Live Operational Telemetry Strip (strictly from real API counts) */}
+      <div className="stagger-grid grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          href="/workspace/tenders"
+          className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--brand-blue)]/40 hover:shadow-[var(--shadow-card-hover)]"
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+            <span>Open Pipeline Bids</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-blue)]/10 text-[var(--brand-blue)]">
+              <Clock className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="tabular-nums text-2xl font-extrabold tracking-tight">
+              {closingTenders.length}
+            </span>
+            <span className="tabular-nums font-mono text-xs font-semibold text-[var(--brand-blue)]">
+              {formatInrLakhCrore(
+                closingTenders.reduce((sum, t) => sum + Number(t.estimated_value_inr ?? 0), 0)
+              )}
+            </span>
+          </div>
+        </Link>
+
+        <Link
+          href="/workspace/catalogue-vault"
+          className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--status-fix)]/45 hover:shadow-[var(--shadow-card-hover)]"
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+            <span>Compliance &amp; SLA Blockers</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--status-fix-bg)] text-[var(--status-fix)]">
+              <ShieldAlert className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="tabular-nums text-2xl font-extrabold tracking-tight text-[var(--status-fix)]">
+              {blockedItems.length}
+            </span>
+            <span className="text-xs font-medium text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]">
+              Inspect blockers →
+            </span>
+          </div>
+        </Link>
+
+        <Link
+          href="/workspace/daily-health"
+          className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--brand-blue)]/40 hover:shadow-[var(--shadow-card-hover)]"
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+            <span>Pending Alerts &amp; Sources</span>
+            <span
+              className={`flex h-8 w-8 items-center justify-center rounded-xl ${
+                failedSources.length > 0
+                  ? "bg-[var(--status-nogo-bg)] text-[var(--status-nogo)]"
+                  : "bg-[var(--status-go-bg)] text-[var(--status-go)]"
+              }`}
+            >
+              <AlertTriangle className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="tabular-nums text-2xl font-extrabold tracking-tight">
+              {openAlerts.length}
+            </span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
+              {failedSources.length === 0
+                ? "All sources healthy"
+                : `${failedSources.length} source failed`}
+            </span>
+          </div>
+        </Link>
+
+        <Link
+          href="/workspace/rivals"
+          className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--brand-blue)]/40 hover:shadow-[var(--shadow-card-hover)]"
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+            <span>Quick Launchpad</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-gold-bg)] text-[var(--brand-gold)]">
+              <IndianRupee className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="text-sm font-bold text-[var(--text-primary)]">
+              Rivals &amp; L1 Benchmarks
+            </span>
+            <span className="text-xs font-medium text-[var(--brand-blue)] group-hover:translate-x-0.5 transition-transform">
+              Open →
+            </span>
+          </div>
+        </Link>
       </div>
 
       {dbPendingPhases && (

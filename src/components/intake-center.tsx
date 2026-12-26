@@ -32,6 +32,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 
 type IntakeTab = "csv" | "email" | "pdf" | "feed" | "public_notice" | "corrigenda" | "matching";
 
@@ -585,22 +586,24 @@ export function IntakeCenter() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Tender Intake, Explainable Matching &amp; Corrigenda Center
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+      <WorkspaceHero
+        eyebrow="Phase 1 • Compliant Multi-Channel Ingestion"
+        title="Tender Intake,"
+        accentTitle="Matching & Corrigenda"
+        subtitle={
+          <>
             Import tenders, block duplicates by <strong>Portal + Bid Number</strong>, inspect{" "}
             <strong>why each tender matched</strong>, and view{" "}
             <strong>Before/After Corrigendum diffs</strong>.
-          </p>
-        </div>
-        <Badge variant="gold">
-          <Radio className="h-3.5 w-3.5" />
-          <span>Phase 1 • Live Intake</span>
-        </Badge>
-      </div>
+          </>
+        }
+        actions={
+          <Badge variant="gold">
+            <Radio className="h-3.5 w-3.5" />
+            <span>Phase 1 • Live Intake</span>
+          </Badge>
+        }
+      />
 
       {!liveUser && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-fix)]/40 bg-[var(--status-fix-bg)] px-4 py-3 text-sm">

@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import {
   scanTechnicalPackForPriceLeaks,
   type BidApprovalsState,
@@ -308,32 +309,29 @@ export function BidPrepWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Bid Workspace, Auto-Annexures &amp; ZIP Pack (Step 3.1)
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Prepare checklists, collect approvals, block any accidental prices inside Technical
-            Packets, and download clean submission ZIP packs.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={liveLeakScan.blocked ? "nogo" : "go"}>
-            {liveLeakScan.blocked ? (
-              <ShieldAlert className="h-3.5 w-3.5" />
-            ) : (
-              <ShieldCheck className="h-3.5 w-3.5" />
-            )}
-            <span>
-              {liveLeakScan.blocked ? "Price Leak Blocked" : "Two-Packet Scan Clean"}
-            </span>
-          </Badge>
-          <Badge variant="gold">
-            <span>Status: {portalStatus}</span>
-          </Badge>
-        </div>
-      </div>
+      <WorkspaceHero
+        eyebrow="Phase 3 • Pre-Submission Quality Gate"
+        title="Bid Workspace,"
+        accentTitle="Auto-Annexures & ZIP Pack"
+        subtitle="Prepare checklists, collect approvals, block any accidental prices inside Technical Packets, and download clean submission ZIP packs."
+        actions={
+          <>
+            <Badge variant={liveLeakScan.blocked ? "nogo" : "go"}>
+              {liveLeakScan.blocked ? (
+                <ShieldAlert className="h-3.5 w-3.5" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {liveLeakScan.blocked ? "Price Leak Blocked" : "Two-Packet Scan Clean"}
+              </span>
+            </Badge>
+            <Badge variant="gold">
+              <span>Status: {portalStatus}</span>
+            </Badge>
+          </>
+        }
+      />
 
       {needsPhase3Sql && (
         <PhaseSqlBanner

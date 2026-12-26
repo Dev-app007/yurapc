@@ -121,7 +121,7 @@ export function SavedViewsBar<T extends Record<string, unknown>>({
           views.map((view) => (
             <span
               key={view.id}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 shadow-2xs transition-colors hover:border-[var(--brand-blue)]/40"
             >
               <button
                 type="button"

@@ -32,6 +32,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 
 function subscribeMinute(onChange: () => void) {
   const timer = window.setInterval(onChange, 60_000);
@@ -288,74 +289,74 @@ export function CatalogueVaultWorkspace() {
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            YURAPC Product Catalogue &amp; Document Vault
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+      <WorkspaceHero
+        eyebrow="Phase 2 • Hardware Catalogue & Compliance Vault"
+        title="YURAPC"
+        accentTitle="Product Catalogue & Document Vault"
+        subtitle={
+          <>
             Every certificate starts <strong>UNVERIFIED</strong> and MSME starts{" "}
-            <strong>UNCONFIRMED</strong> until real documents, numbers, and expiry dates are
-            saved.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant={activeTab === "vault" ? "primary" : "secondary"}
-            onClick={() => setActiveTab("vault")}
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span>Certificate Vault ({verifiedCount}/{certificates.length})</span>
-          </Button>
-          <Button
-            size="sm"
-            variant={activeTab === "catalogue" ? "primary" : "secondary"}
-            onClick={() => setActiveTab("catalogue")}
-          >
-            <Cpu className="h-4 w-4" />
-            <span>Product Catalogue ({products.length})</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() =>
-              activeTab === "vault"
-                ? downloadCsvFile(
-                    "yurapc-certificate-vault.csv",
-                    ["Code", "Certificate", "Status", "Cert Number", "Issuer", "Expiry (IST)", "File"],
-                    certEvaluations.map(({ cert, eval: ev }) => [
-                      cert.cert_code,
-                      cert.cert_name,
-                      ev.effectiveStatus,
-                      cert.certificate_number ?? "",
-                      cert.issuing_body ?? "",
-                      cert.expires_at ? formatIstDateOnly(cert.expires_at) : "",
-                      cert.document_file_name ?? "",
-                    ])
-                  )
-                : downloadCsvFile(
-                    "yurapc-product-catalogue.csv",
-                    ["Model", "Family", "Category", "Form Factor", "CPU", "Make in India", "Local Content %", "Spec Status"],
-                    products.map((p) => [
-                      p.model_code,
-                      p.family_name,
-                      p.category,
-                      p.form_factor ?? "",
-                      p.cpu_platform ?? "",
-                      p.make_in_india_claimed ? "Yes" : "No",
-                      p.local_content_percent ?? "",
-                      p.spec_status,
-                    ])
-                  )
-            }
-          >
-            <Download className="h-4 w-4" />
-            <span>Export CSV</span>
-          </Button>
-        </div>
-      </div>
+            <strong>UNCONFIRMED</strong> until real documents, numbers, and expiry dates are saved.
+          </>
+        }
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant={activeTab === "vault" ? "primary" : "secondary"}
+              onClick={() => setActiveTab("vault")}
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>Certificate Vault ({verifiedCount}/{certificates.length})</span>
+            </Button>
+            <Button
+              size="sm"
+              variant={activeTab === "catalogue" ? "primary" : "secondary"}
+              onClick={() => setActiveTab("catalogue")}
+            >
+              <Cpu className="h-4 w-4" />
+              <span>Product Catalogue ({products.length})</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                activeTab === "vault"
+                  ? downloadCsvFile(
+                      "yurapc-certificate-vault.csv",
+                      ["Code", "Certificate", "Status", "Cert Number", "Issuer", "Expiry (IST)", "File"],
+                      certEvaluations.map(({ cert, eval: ev }) => [
+                        cert.cert_code,
+                        cert.cert_name,
+                        ev.effectiveStatus,
+                        cert.certificate_number ?? "",
+                        cert.issuing_body ?? "",
+                        cert.expires_at ? formatIstDateOnly(cert.expires_at) : "",
+                        cert.document_file_name ?? "",
+                      ])
+                    )
+                  : downloadCsvFile(
+                      "yurapc-product-catalogue.csv",
+                      ["Model", "Family", "Category", "Form Factor", "CPU", "Make in India", "Local Content %", "Spec Status"],
+                      products.map((p) => [
+                        p.model_code,
+                        p.family_name,
+                        p.category,
+                        p.form_factor ?? "",
+                        p.cpu_platform ?? "",
+                        p.make_in_india_claimed ? "Yes" : "No",
+                        p.local_content_percent ?? "",
+                        p.spec_status,
+                      ])
+                    )
+              }
+            >
+              <Download className="h-4 w-4" />
+              <span>Export CSV</span>
+            </Button>
+          </>
+        }
+      />
 
       {/* Phase 2 SQL Pending Notice */}
       {needsPhase2Sql && (

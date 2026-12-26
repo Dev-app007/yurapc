@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { formatInrExact, formatInrLakhCrore, sanitizeCsvCell } from "@/lib/formatters";
 import {
   canAccessLeadershipDashboard,
@@ -94,30 +95,30 @@ export function LeadershipDashboard() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-reveal text-2xl font-extrabold tracking-tight">
-            <span className="text-gradient-brand">Leadership Executive Dashboard</span>{" "}
-            <span className="text-base font-semibold text-[var(--text-secondary)]">(Step 4.3)</span>
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+      <WorkspaceHero
+        eyebrow="Phase 4 • Executive Board View"
+        title="Leadership"
+        accentTitle="Executive Dashboard"
+        subtitle={
+          <>
             Pipeline value in <strong>INR Lakh / Crore</strong>, technical pass rate, win rate,
             loss reasons, and compliance readiness — always displaying exact sample sizes.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {metrics.includesSampleData && (
-            <Badge variant="gold">
-              <span>Includes [SAMPLE DATA]</span>
-            </Badge>
-          )}
-          <Button size="sm" variant="secondary" onClick={exportExecutiveCsv}>
-            <Download className="h-3.5 w-3.5" />
-            <span>Export Executive CSV</span>
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            {metrics.includesSampleData && (
+              <Badge variant="gold">
+                <span>Includes [SAMPLE DATA]</span>
+              </Badge>
+            )}
+            <Button size="sm" variant="secondary" onClick={exportExecutiveCsv}>
+              <Download className="h-3.5 w-3.5" />
+              <span>Export Executive CSV</span>
+            </Button>
+          </>
+        }
+      />
 
       {usingFallbackDefaults && (
         <PhaseSqlBanner

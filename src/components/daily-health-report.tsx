@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 
 interface AlertItemRow {
   id: number;
@@ -133,34 +134,31 @@ export function DailyHealthReportView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Daily Intake Health Report &amp; Closing Alerts
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Daily IST summary of received, matched, ignored, and failed sources, plus 7d / 3d /
-            24h deadline alerts with escalation.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            aria-label="IST Report Date"
-            value={dateIst}
-            onChange={(e) => setDateIst(e.target.value)}
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
-          />
-          <Button size="sm" onClick={runAlertSweep} disabled={busy || !liveUser}>
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>Run 7d/3d/24h Alert Check</span>
-          </Button>
-          <Button size="sm" variant="secondary" onClick={exportCsv} disabled={!report}>
-            <Download className="h-3.5 w-3.5" />
-            <span>Export CSV</span>
-          </Button>
-        </div>
-      </div>
+      <WorkspaceHero
+        eyebrow="Phase 1 • Monitoring & SLA Alerts"
+        title="Daily Intake Health &"
+        accentTitle="Closing Alerts"
+        subtitle="Daily IST summary of received, matched, ignored, and failed sources, plus 7d / 3d / 24h deadline alerts with escalation."
+        actions={
+          <>
+            <input
+              type="date"
+              aria-label="IST Report Date"
+              value={dateIst}
+              onChange={(e) => setDateIst(e.target.value)}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
+            />
+            <Button size="sm" onClick={runAlertSweep} disabled={busy || !liveUser}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Run 7d/3d/24h Alert Check</span>
+            </Button>
+            <Button size="sm" variant="secondary" onClick={exportCsv} disabled={!report}>
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </Button>
+          </>
+        }
+      />
 
       {/* Prominent Red Failed-Source Alert Banner */}
       {report?.hasRedAlert && (

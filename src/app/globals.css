@@ -199,6 +199,20 @@ body {
   animation-delay: 295ms;
 }
 
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--brand-blue);
+  box-shadow: 0 0 0 3px rgb(29 78 216 / 0.14);
+}
+
+.dark input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+.dark select:focus-visible,
+.dark textarea:focus-visible {
+  box-shadow: 0 0 0 3px rgb(59 130 246 / 0.22);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-surface-in,
   .animate-dialog-in,

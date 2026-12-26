@@ -33,6 +33,7 @@ import { formatIstDateTime, sanitizeCsvCell } from "@/lib/formatters";
 import { canManageSourcesAndAi, canViewAuditLog } from "@/lib/roles";
 import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -359,36 +360,33 @@ export function AdminConsole() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Admin: Source Plug-ins, Free AI Relay &amp; Audit Log
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Every intake source is an independent On/Off plug-in. Public web pages stay locked
-            until lawyer sign-off is saved.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={liveSynced ? "go" : "fix"}>
-            {liveSynced ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Synced with Live Supabase</span>
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>Local Preview — Sign in to save live</span>
-              </>
-            )}
-          </Badge>
-          <Badge variant="gold">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>$0 Free AI &amp; OCR Relay</span>
-          </Badge>
-        </div>
-      </div>
+      <WorkspaceHero
+        eyebrow="Governance • Compliance, AI Routing & Audit"
+        title="Admin:"
+        accentTitle="Source Plug-ins, Free AI & Audit Log"
+        subtitle="Every intake source is an independent On/Off plug-in. Public web pages stay locked until lawyer sign-off is saved."
+        actions={
+          <>
+            <Badge variant={liveSynced ? "go" : "fix"}>
+              {liveSynced ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>Synced with Live Supabase</span>
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  <span>Local Preview — Sign in to save live</span>
+                </>
+              )}
+            </Badge>
+            <Badge variant="gold">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>$0 Free AI &amp; OCR Relay</span>
+            </Badge>
+          </>
+        }
+      />
 
       {!liveUser && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/10 px-4 py-3 text-sm">

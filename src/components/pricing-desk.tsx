@@ -23,6 +23,7 @@ import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { downloadCsvFile } from "@/lib/csv-download";
 import {
   formatInrExact,
@@ -312,34 +313,35 @@ export function PricingDeskWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-reveal text-2xl font-extrabold tracking-tight">
-            <span className="text-gradient-brand">Confidential Pricing Desk</span> — Landed Cost &amp; RA Strategy
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+      <WorkspaceHero
+        eyebrow="Phase 3 • Leadership & Finance Only"
+        title="Confidential"
+        accentTitle="Pricing Desk & RA Strategy"
+        subtitle={
+          <>
             Strictly visible to <strong>Leadership and Finance ONLY</strong>. Enforces margin floor
             guardrails and calculates Reverse Auction walk-away guidance.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="gold">
-            <Lock className="h-3.5 w-3.5" />
-            <span>Access: {role.toUpperCase()} ONLY</span>
-          </Badge>
-          <Badge variant={breakdown.belowMarginFloor ? "nogo" : "go"}>
-            {breakdown.belowMarginFloor ? (
-              <ShieldAlert className="h-3.5 w-3.5" />
-            ) : (
-              <ShieldCheck className="h-3.5 w-3.5" />
-            )}
-            <span>
-              {breakdown.belowMarginFloor ? "BELOW MARGIN FLOOR" : "Margin Floor Met"}
-            </span>
-          </Badge>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            <Badge variant="gold">
+              <Lock className="h-3.5 w-3.5" />
+              <span>Access: {role.toUpperCase()} ONLY</span>
+            </Badge>
+            <Badge variant={breakdown.belowMarginFloor ? "nogo" : "go"}>
+              {breakdown.belowMarginFloor ? (
+                <ShieldAlert className="h-3.5 w-3.5" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {breakdown.belowMarginFloor ? "BELOW MARGIN FLOOR" : "Margin Floor Met"}
+              </span>
+            </Badge>
+          </>
+        }
+      />
 
       {needsPhase3Sql && (
         <PhaseSqlBanner

@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { DEFAULT_ELIGIBILITY_RULES, type EligibilityRuleRecord } from "@/lib/qualification";
 import { type RejectionLibraryRecord } from "@/lib/post-award-rejections";
 import { ALL_INTERNAL_ROLES } from "@/lib/roles";
@@ -231,44 +232,42 @@ export function RulesWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Editable Eligibility Rules &amp; Compliance Guardrails
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Plain-English rules deciding every tender&apos;s GO / FIX / NO-GO Matrix.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="gold">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Rule #4 Locked: Missing Data = FIX</span>
-          </Badge>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() =>
-              downloadCsvFile(
-                "bidcommand-eligibility-rules.csv",
-                ["Rule Key", "Name", "Category", "Missing Outcome", "Version", "Active", "Description"],
-                rules.map((r) => [
-                  r.rule_key,
-                  r.rule_name,
-                  r.rule_category,
-                  r.missing_data_outcome,
-                  r.version_number,
-                  r.is_active ? "Yes" : "No",
-                  r.description,
-                ])
-              )
-            }
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export Rules CSV</span>
-          </Button>
-        </div>
-      </div>
+      <WorkspaceHero
+        eyebrow="Phase 2 & Phase 4 • Governance Guardrails"
+        title="Editable Eligibility Rules &"
+        accentTitle="Rejection Library"
+        subtitle="Plain-English rules deciding every tender's GO / FIX / NO-GO Matrix, updated only after human review."
+        actions={
+          <>
+            <Badge variant="gold">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Rule #4 Locked: Missing Data = FIX</span>
+            </Badge>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                downloadCsvFile(
+                  "bidcommand-eligibility-rules.csv",
+                  ["Rule Key", "Name", "Category", "Missing Outcome", "Version", "Active", "Description"],
+                  rules.map((r) => [
+                    r.rule_key,
+                    r.rule_name,
+                    r.rule_category,
+                    r.missing_data_outcome,
+                    r.version_number,
+                    r.is_active ? "Yes" : "No",
+                    r.description,
+                  ])
+                )
+              }
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export Rules CSV</span>
+            </Button>
+          </>
+        }
+      />
 
       {needsPhase2Sql && (
         <PhaseSqlBanner

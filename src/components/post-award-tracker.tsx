@@ -20,6 +20,7 @@ import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import {
   formatInrExact,
   formatInrLakhCrore,
@@ -250,21 +251,18 @@ export function PostAwardTracker() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Post-Award: ePBG, Delivery, Penalties, Payments &amp; EMD Refunds (Step 4.2)
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Track active performance security (ePBG), deliveries, liquidated damages, invoice
-            collections, and recoverable EMD funds in INR.
-          </p>
-        </div>
-        <Button size="sm" variant="secondary" onClick={exportCsv}>
-          <Download className="h-3.5 w-3.5" />
-          <span>Export Post-Award CSV</span>
-        </Button>
-      </div>
+      <WorkspaceHero
+        eyebrow="Phase 4 • Contract Performance & Cash Recovery"
+        title="Post-Award:"
+        accentTitle="ePBG, Delivery & EMD Refunds"
+        subtitle="Track active performance security (ePBG), deliveries, liquidated damages, invoice collections, and recoverable EMD funds in INR."
+        actions={
+          <Button size="sm" variant="secondary" onClick={exportCsv}>
+            <Download className="h-3.5 w-3.5" />
+            <span>Export Post-Award CSV</span>
+          </Button>
+        }
+      />
 
       {needsPhase4Sql && (
         <PhaseSqlBanner

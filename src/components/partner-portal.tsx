@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { WorkspaceHero } from "@/components/ui/workspace-hero";
 import { formatIstDateTime } from "@/lib/formatters";
 import { downloadCsvFile } from "@/lib/csv-download";
 import type {
@@ -205,53 +206,52 @@ export function PartnerPortalWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            SI Partner Portal — Deal Registration &amp; MAF Requests (Step 3.2)
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            {isSiPartner
-              ? "Isolated SI Partner view: register deals and request YURAPC OEM Authorisation (MAF) with clear SLA deadlines."
-              : "Review SI Partner deal registrations, monitor MAF SLA deadlines, and issue non-financial OEM Authorisation letters."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="go">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>
-              {isSiPartner
-                ? `Scoped to ${partners[0]?.company_name ?? "Your Organisation ONLY"}`
-                : "Rule #5: Zero Price Coordination"}
-            </span>
-          </Badge>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() =>
-              downloadCsvFile(
-                "bidcommand-si-deals.csv",
-                ["Portal", "Bid Number", "Title", "Buyer", "State", "Model", "Qty", "Status", "Closing (IST)"],
-                deals.map((d) => [
-                  d.portal_name,
-                  d.bid_number,
-                  d.tender_title,
-                  d.buyer_name,
-                  d.state_code ?? "",
-                  d.model_code,
-                  d.quantity,
-                  d.deal_status,
-                  formatIstDateTime(d.closing_at),
-                ])
-              )
-            }
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export CSV</span>
-          </Button>
-        </div>
-      </div>
+      <WorkspaceHero
+        eyebrow="Phase 3 • Partner Isolation & MAF Workflow"
+        title="SI Partner Portal —"
+        accentTitle="Deal Registration & MAF"
+        subtitle={
+          isSiPartner
+            ? "Isolated SI Partner view: register deals and request YURAPC OEM Authorisation (MAF) with clear SLA deadlines."
+            : "Review SI Partner deal registrations, monitor MAF SLA deadlines, and issue non-financial OEM Authorisation letters."
+        }
+        actions={
+          <>
+            <Badge variant="go">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>
+                {isSiPartner
+                  ? `Scoped to ${partners[0]?.company_name ?? "Your Organisation ONLY"}`
+                  : "Rule #5: Zero Price Coordination"}
+              </span>
+            </Badge>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                downloadCsvFile(
+                  "bidcommand-si-deals.csv",
+                  ["Portal", "Bid Number", "Title", "Buyer", "State", "Model", "Qty", "Status", "Closing (IST)"],
+                  deals.map((d) => [
+                    d.portal_name,
+                    d.bid_number,
+                    d.tender_title,
+                    d.buyer_name,
+                    d.state_code ?? "",
+                    d.model_code,
+                    d.quantity,
+                    d.deal_status,
+                    formatIstDateTime(d.closing_at),
+                  ])
+                )
+              }
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </Button>
+          </>
+        }
+      />
 
       {needsPhase3Sql && (
         <PhaseSqlBanner
