@@ -56,6 +56,25 @@ export interface L1BenchmarkRecord {
   source_note: string | null;
 }
 
+export type MarketCompetitivenessTier =
+  | "BEATS_MEDIAN"
+  | "RA_CAN_BEAT"
+  | "ABOVE_MARKET"
+  | "AWAITING_QUOTE"
+  | "NO_DATA";
+
+export interface MarketBenchmarkSummary {
+  sampleSize: number;
+  lowestL1Inr: number | null;
+  medianL1Inr: number | null;
+  avgL1Inr: number | null;
+  highestL1Inr: number | null;
+  quoteGapToMedianPct: number | null;
+  benchmarksBeatenByQuote: number;
+  benchmarksBeatenByRaFloor: number;
+  competitivenessTier: MarketCompetitivenessTier;
+}
+
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
@@ -194,6 +213,86 @@ export function computePricingBreakdown(input: PricingInput): PricingBreakdown {
     raWalkawayFloorExGstUnitInr,
     raWalkawayFloorInclGstUnitInr,
     raRounds,
+  };
+}
+
+/**
+ * Summarize real published L1 benchmarks and compare our quote & Reverse Auction walk-away floor.
+ */
+export function summarizeMarketBenchmarks(
+  benchmarks: L1BenchmarkRecord[],
+  quotedInclGstUnitInr: number,
+  raWalkawayFloorInclGstUnitInr: number
+): MarketBenchmarkSummary {
+  const prices = benchmarks
+    .map((b) => Number(b.l1_unit_price_incl_gst_inr))
+    .filter((p) => Number.isFinite(p) && p > 0)
+    .sort((a, b) => a - b);
+
+  const sampleSize = prices.length;
+  if (sampleSize === 0) {
+    return {
+      sampleSize: 0,
+      lowestL1Inr: null,
+      medianL1Inr: null,
+      avgL1Inr: null,
+      highestL1Inr: null,
+      quoteGapToMedianPct: null,
+      benchmarksBeatenByQuote: 0,
+      benchmarksBeatenByRaFloor: 0,
+      competitivenessTier: "NO_DATA",
+    };
+  }
+
+  const mid = Math.floor(sampleSize / 2);
+  const medianRaw =
+    sampleSize % 2 === 1 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2;
+  const avgRaw = prices.reduce((acc, p) => acc + p, 0) / sampleSize;
+
+  const lowestL1Inr = round2(prices[0]);
+  const medianL1Inr = round2(medianRaw);
+  const avgL1Inr = round2(avgRaw);
+  const highestL1Inr = round2(prices[sampleSize - 1]);
+
+  if (!Number.isFinite(quotedInclGstUnitInr) || quotedInclGstUnitInr <= 0) {
+    return {
+      sampleSize,
+      lowestL1Inr,
+      medianL1Inr,
+      avgL1Inr,
+      highestL1Inr,
+      quoteGapToMedianPct: null,
+      benchmarksBeatenByQuote: 0,
+      benchmarksBeatenByRaFloor: 0,
+      competitivenessTier: "AWAITING_QUOTE",
+    };
+  }
+
+  const quoteGapToMedianPct =
+    Math.round(((quotedInclGstUnitInr - medianL1Inr) / medianL1Inr) * 1000) / 10;
+  const benchmarksBeatenByQuote = prices.filter((p) => quotedInclGstUnitInr <= p).length;
+  const hasRaFloor = Number.isFinite(raWalkawayFloorInclGstUnitInr) && raWalkawayFloorInclGstUnitInr > 0;
+  const benchmarksBeatenByRaFloor = hasRaFloor
+    ? prices.filter((p) => raWalkawayFloorInclGstUnitInr <= p).length
+    : 0;
+
+  let competitivenessTier: MarketCompetitivenessTier = "ABOVE_MARKET";
+  if (quotedInclGstUnitInr <= medianL1Inr) {
+    competitivenessTier = "BEATS_MEDIAN";
+  } else if (hasRaFloor && raWalkawayFloorInclGstUnitInr <= medianL1Inr) {
+    competitivenessTier = "RA_CAN_BEAT";
+  }
+
+  return {
+    sampleSize,
+    lowestL1Inr,
+    medianL1Inr,
+    avgL1Inr,
+    highestL1Inr,
+    quoteGapToMedianPct,
+    benchmarksBeatenByQuote,
+    benchmarksBeatenByRaFloor,
+    competitivenessTier,
   };
 }
 

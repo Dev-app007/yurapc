@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   assertPricingDeskAccess,
   computePricingBreakdown,
+  summarizeMarketBenchmarks,
   validatePricingInputs,
 } from "../src/lib/pricing-desk";
-import { TEST_PRICING_SHEET } from "./fixtures/synthetic";
+import { TEST_L1_BENCHMARKS, TEST_PRICING_SHEET } from "./fixtures/synthetic";
 import type { UserRole } from "../src/lib/roles";
 
 describe("Phase 3 Step 3.3 — Restricted Pricing Desk (Leadership & Finance ONLY)", () => {
@@ -78,5 +79,38 @@ describe("Phase 3 Step 3.3 — Restricted Pricing Desk (Leadership & Finance ONL
     expect(sql).toContain("alter table public.historical_l1_benchmarks force row level security;");
     expect(sql).toContain("create policy pricing_desks_leadership_finance_only");
     expect(sql).toContain("create policy l1_benchmarks_leadership_finance_only");
+  });
+
+  it("summarizes historical L1 market prices and compares quote vs RA walkaway floor", () => {
+    const multiBenchmarks = [
+      ...TEST_L1_BENCHMARKS,
+      {
+        ...TEST_L1_BENCHMARKS[0],
+        id: 2,
+        bid_reference: "TEST-L1-GEM-102",
+        l1_unit_price_incl_gst_inr: 48000,
+      },
+      {
+        ...TEST_L1_BENCHMARKS[0],
+        id: 3,
+        bid_reference: "TEST-L1-GEM-103",
+        l1_unit_price_incl_gst_inr: 51000,
+      },
+    ];
+
+    const strong = summarizeMarketBenchmarks(multiBenchmarks, 46000, 44000);
+    expect(strong.sampleSize).toBe(3);
+    expect(strong.lowestL1Inr).toBe(44850);
+    expect(strong.medianL1Inr).toBe(48000);
+    expect(strong.benchmarksBeatenByQuote).toBe(2);
+    expect(strong.benchmarksBeatenByRaFloor).toBe(3);
+    expect(strong.competitivenessTier).toBe("BEATS_MEDIAN");
+
+    const raSave = summarizeMarketBenchmarks(multiBenchmarks, 49500, 46500);
+    expect(raSave.competitivenessTier).toBe("RA_CAN_BEAT");
+
+    const empty = summarizeMarketBenchmarks([], 46000, 44000);
+    expect(empty.sampleSize).toBe(0);
+    expect(empty.competitivenessTier).toBe("NO_DATA");
   });
 });

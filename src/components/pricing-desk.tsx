@@ -11,6 +11,7 @@ import {
   IndianRupee,
   Lock,
   Save,
+  Search,
   ShieldAlert,
   ShieldCheck,
   TrendingDown,
@@ -19,8 +20,10 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
+import { SavedViewsBar } from "@/components/ui/saved-views-bar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { downloadCsvFile } from "@/lib/csv-download";
 import {
   formatInrExact,
   formatInrLakhCrore,
@@ -29,6 +32,7 @@ import {
 import {
   EMPTY_PRICING_SHEET,
   computePricingBreakdown,
+  summarizeMarketBenchmarks,
   type L1BenchmarkRecord,
 } from "@/lib/pricing-desk";
 import { canAccessPricingDesk } from "@/lib/roles";
@@ -85,6 +89,8 @@ export function PricingDeskWorkspace() {
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [benchmarkSearch, setBenchmarkSearch] = useState("");
+  const [benchmarkStateFilter, setBenchmarkStateFilter] = useState("ALL");
 
   useEffect(() => {
     if (!hasAccess) return;
@@ -150,6 +156,38 @@ export function PricingDeskWorkspace() {
       minMarginFloorPercent,
       raDecrementPercent,
     ]
+  );
+
+  const uniqueBenchmarkStates = useMemo(
+    () =>
+      Array.from(
+        new Set(benchmarks.map((b) => b.state_code).filter((s): s is string => Boolean(s)))
+      ).sort(),
+    [benchmarks]
+  );
+
+  const filteredBenchmarks = useMemo(() => {
+    const q = benchmarkSearch.trim().toLowerCase();
+    return benchmarks.filter((b) => {
+      if (benchmarkStateFilter !== "ALL" && b.state_code !== benchmarkStateFilter) return false;
+      if (!q) return true;
+      return (
+        b.bid_reference.toLowerCase().includes(q) ||
+        b.buyer_name.toLowerCase().includes(q) ||
+        b.model_family.toLowerCase().includes(q) ||
+        b.l1_winner_name.toLowerCase().includes(q)
+      );
+    });
+  }, [benchmarks, benchmarkSearch, benchmarkStateFilter]);
+
+  const marketSummary = useMemo(
+    () =>
+      summarizeMarketBenchmarks(
+        filteredBenchmarks,
+        breakdown.quotedInclGstUnitInr,
+        breakdown.raWalkawayFloorInclGstUnitInr
+      ),
+    [filteredBenchmarks, breakdown.quotedInclGstUnitInr, breakdown.raWalkawayFloorInclGstUnitInr]
   );
 
   const handleAction = async (
@@ -223,6 +261,30 @@ export function PricingDeskWorkspace() {
     a.download = `bidcommand-ra-floor-${modelCode}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const exportBenchmarksCsv = () => {
+    downloadCsvFile(
+      "bidcommand-historical-l1-benchmarks.csv",
+      ["Portal", "Bid Reference", "Model Family", "Buyer", "State", "L1 Winner", "L1 Price Incl GST INR", "Our Quote Gap %"],
+      filteredBenchmarks.map((b) => {
+        const l1 = Number(b.l1_unit_price_incl_gst_inr);
+        const gapPct =
+          l1 > 0 && breakdown.quotedInclGstUnitInr > 0
+            ? `${Math.round(((breakdown.quotedInclGstUnitInr - l1) / l1) * 1000) / 10}%`
+            : "—";
+        return [
+          b.portal_name,
+          b.bid_reference,
+          b.model_family,
+          b.buyer_name,
+          b.state_code ?? "IN",
+          b.l1_winner_name,
+          l1,
+          gapPct,
+        ];
+      })
+    );
   };
 
   if (!hasAccess) {
@@ -638,21 +700,136 @@ export function PricingDeskWorkspace() {
 
       {/* Historical Reference L1 Benchmarks */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <TrendingDown className="h-4 w-4 text-[var(--brand-blue)]" />
-            Historical Reference L1 Prices ({benchmarks.length})
-          </CardTitle>
+        <CardHeader className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <TrendingDown className="h-4 w-4 text-[var(--brand-blue)]" />
+              Historical Reference L1 Prices ({filteredBenchmarks.length} of {benchmarks.length})
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-sm">
+                <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <input
+                  type="text"
+                  value={benchmarkSearch}
+                  onChange={(e) => setBenchmarkSearch(e.target.value)}
+                  placeholder="Filter model, buyer, L1 winner..."
+                  className="bg-transparent text-xs focus:outline-none"
+                />
+              </div>
+              <select
+                value={benchmarkStateFilter}
+                onChange={(e) => setBenchmarkStateFilter(e.target.value)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+              >
+                <option value="ALL">All States</option>
+                {uniqueBenchmarkStates.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={filteredBenchmarks.length === 0}
+                onClick={exportBenchmarksCsv}
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export L1 CSV</span>
+              </Button>
+            </div>
+          </div>
+
+          <SavedViewsBar
+            screenKey="pricing_benchmarks"
+            currentFilter={{ benchmarkSearch, benchmarkStateFilter }}
+            onApplyFilter={(f) => {
+              setBenchmarkSearch(typeof f.benchmarkSearch === "string" ? f.benchmarkSearch : "");
+              setBenchmarkStateFilter(
+                typeof f.benchmarkStateFilter === "string" ? f.benchmarkStateFilter : "ALL"
+              );
+            }}
+          />
+
+          {marketSummary.sampleSize > 0 && (
+            <div className="grid gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 sm:grid-cols-4">
+              <div>
+                <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  Lowest Published L1 (n = {marketSummary.sampleSize})
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-[var(--text-primary)]">
+                  {formatInrExact(marketSummary.lowestL1Inr)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  Median / Avg L1
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-[var(--text-primary)]">
+                  {formatInrExact(marketSummary.medianL1Inr)}
+                </p>
+                <p className="font-mono text-[10px] text-[var(--text-secondary)]">
+                  Avg: {formatInrExact(marketSummary.avgL1Inr)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  Quote vs Median L1
+                </p>
+                <div className="mt-0.5">
+                  {marketSummary.quoteGapToMedianPct !== null ? (
+                    <Badge
+                      variant={
+                        marketSummary.competitivenessTier === "BEATS_MEDIAN"
+                          ? "go"
+                          : marketSummary.competitivenessTier === "RA_CAN_BEAT"
+                          ? "fix"
+                          : "nogo"
+                      }
+                    >
+                      <span>
+                        {marketSummary.quoteGapToMedianPct > 0
+                          ? `+${marketSummary.quoteGapToMedianPct}% vs median`
+                          : `${marketSummary.quoteGapToMedianPct}% vs median`}
+                      </span>
+                    </Badge>
+                  ) : (
+                    <Badge variant="neutral">
+                      <span>Enter BOM to score</span>
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  Benchmarks Beaten
+                </p>
+                <p className="mt-0.5 font-mono text-xs font-semibold text-[var(--text-primary)]">
+                  Quote: {marketSummary.benchmarksBeatenByQuote}/{marketSummary.sampleSize} • RA Floor:{" "}
+                  {marketSummary.benchmarksBeatenByRaFloor}/{marketSummary.sampleSize}
+                </p>
+              </div>
+            </div>
+          )}
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
-          {benchmarks.length === 0 ? (
+          {filteredBenchmarks.length === 0 ? (
             <div className="p-6">
               <EmptyState
                 icon={TrendingDown}
-                title="No Reference L1 Benchmarks Recorded Yet"
-                description="Import past GeM or CPPP published L1 awards in Rivals & Results to compare YURAPC's live quote against actual winning prices."
-                actionLabel="Open Rivals & Results"
-                actionHref="/workspace/rivals"
+                title={
+                  benchmarks.length === 0
+                    ? "No Reference L1 Benchmarks Recorded Yet"
+                    : "No Matching L1 Benchmarks"
+                }
+                description={
+                  benchmarks.length === 0
+                    ? "Import past GeM or CPPP published L1 awards in Rivals & Results to compare YURAPC's live quote against actual winning prices."
+                    : "Clear or adjust the model/buyer filter above to view all imported L1 benchmarks."
+                }
+                actionLabel={benchmarks.length === 0 ? "Open Rivals & Results" : undefined}
+                actionHref={benchmarks.length === 0 ? "/workspace/rivals" : undefined}
               />
             </div>
           ) : (
@@ -667,7 +844,7 @@ export function PricingDeskWorkspace() {
                 </tr>
               </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
-                {benchmarks.map((b) => {
+                {filteredBenchmarks.map((b) => {
                   const l1 = Number(b.l1_unit_price_incl_gst_inr);
                   const hasQuote = breakdown.quotedInclGstUnitInr > 0;
                   const diffPct =
