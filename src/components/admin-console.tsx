@@ -35,6 +35,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export function AdminConsole() {
   const { role, liveUser } = useBidCommandShell();
@@ -48,7 +49,7 @@ export function AdminConsole() {
 
   const [legalSourceId, setLegalSourceId] = useState<number | null>(null);
   const [legalName, setLegalName] = useState("");
-  const [legalDate, setLegalDate] = useState("2026-12-25");
+  const [legalDate, setLegalDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [legalNotes, setLegalNotes] = useState("");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -788,6 +789,17 @@ export function AdminConsole() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
+              {filteredLogs.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="p-6">
+                    <EmptyState
+                      icon={ShieldCheck}
+                      title="No Matching Audit Events"
+                      description="Source toggles, lawyer approvals, tender imports, eligibility reviews, and ZIP pack exports will automatically log here with IST timestamps."
+                    />
+                  </td>
+                </tr>
+              )}
               {filteredLogs.map((log) => (
                 <tr key={log.id} className="hover:bg-[var(--bg-muted)]/40">
                   <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap">
