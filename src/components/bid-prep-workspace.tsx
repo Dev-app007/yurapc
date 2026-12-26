@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Archive,
@@ -92,6 +93,17 @@ export function BidPrepWorkspace() {
 
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [qualificationSummary, setQualificationSummary] = useState<{
+    total: number;
+    goCount: number;
+    fixCount: number;
+    nogoCount: number;
+  } | null>(null);
+  const [vaultReadiness, setVaultReadiness] = useState<{
+    verifiedCertCount: number;
+    totalCertCount: number;
+    msmeCategory: string;
+  } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -119,6 +131,16 @@ export function BidPrepWorkspace() {
       ref: ws.portalAcknowledgementRef ? String(ws.portalAcknowledgementRef) : null,
     });
     setAnnexures(Array.isArray(data.annexures) ? (data.annexures as AnnexureDoc[]) : []);
+    if (data.qualificationSummary && typeof data.qualificationSummary === "object") {
+      setQualificationSummary(
+        data.qualificationSummary as { total: number; goCount: number; fixCount: number; nogoCount: number }
+      );
+    }
+    if (data.vaultReadiness && typeof data.vaultReadiness === "object") {
+      setVaultReadiness(
+        data.vaultReadiness as { verifiedCertCount: number; totalCertCount: number; msmeCategory: string }
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -318,6 +340,62 @@ export function BidPrepWorkspace() {
           phaseLabel="Phase 3"
           description="Showing safe preview mode. Full checklist & ZIP download work right now; run the consolidated setup SQL to save pack exports permanently."
         />
+      )}
+
+      {(qualificationSummary || vaultReadiness) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[var(--text-secondary)]">Phase 2 Readiness:</span>
+            {qualificationSummary && (
+              <Badge
+                variant={
+                  qualificationSummary.nogoCount > 0
+                    ? "nogo"
+                    : qualificationSummary.fixCount > 0 || qualificationSummary.total === 0
+                    ? "fix"
+                    : "go"
+                }
+              >
+                <span>
+                  {qualificationSummary.total === 0
+                    ? "Matrix Not Evaluated Yet"
+                    : `Matrix: ${qualificationSummary.goCount} GO • ${qualificationSummary.fixCount} FIX • ${qualificationSummary.nogoCount} NO-GO`}
+                </span>
+              </Badge>
+            )}
+            {vaultReadiness && (
+              <Badge
+                variant={
+                  vaultReadiness.verifiedCertCount === vaultReadiness.totalCertCount &&
+                  vaultReadiness.msmeCategory !== "UNCONFIRMED"
+                    ? "go"
+                    : "fix"
+                }
+              >
+                <span>
+                  Vault: {vaultReadiness.verifiedCertCount}/{vaultReadiness.totalCertCount} Certs Verified • MSME:{" "}
+                  {vaultReadiness.msmeCategory}
+                </span>
+              </Badge>
+            )}
+          </div>
+          <div className="flex gap-3">
+            {selectedTenderId && (
+              <Link
+                href={`/workspace/qualification?tenderId=${selectedTenderId}`}
+                className="font-semibold text-[var(--brand-blue)] hover:underline"
+              >
+                Open Qualification →
+              </Link>
+            )}
+            <Link
+              href="/workspace/catalogue-vault"
+              className="font-semibold text-[var(--brand-blue)] hover:underline"
+            >
+              Verify Vault →
+            </Link>
+          </div>
+        </div>
       )}
 
       {errorBanner && (

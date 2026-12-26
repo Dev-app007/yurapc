@@ -45,17 +45,57 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Supabase admin client unavailable." }, { status: 500 });
   }
 
-  const [p1Tenders, p1Sources, p2Products, p2Certs, p3Workspaces, p3Pricing, p4Results, p4PostAward] =
-    await Promise.all([
-      checkTableState(admin, "tenders"),
-      checkTableState(admin, "tender_sources"),
-      checkTableState(admin, "products"),
-      checkTableState(admin, "certificates"),
-      checkTableState(admin, "bid_workspaces"),
-      checkTableState(admin, "pricing_desks"),
-      checkTableState(admin, "published_bid_results"),
-      checkTableState(admin, "post_award_contracts"),
-    ]);
+  const workerUrl = (process.env.PYTHON_WORKER_URL || "http://127.0.0.1:8001").replace(/\/$/, "");
+  const checkWorker = async (): Promise<boolean> => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2000);
+      const res = await fetch(`${workerUrl}/health`, { signal: controller.signal, cache: "no-store" });
+      clearTimeout(timer);
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const [
+    p1Tenders,
+    p1Sources,
+    p2Products,
+    p2Certs,
+    p3Workspaces,
+    p3Pricing,
+    p4Results,
+    p4PostAward,
+    bucketListRes,
+    pythonWorkerOnline,
+  ] = await Promise.all([
+    checkTableState(admin, "tenders"),
+    checkTableState(admin, "tender_sources"),
+    checkTableState(admin, "products"),
+    checkTableState(admin, "certificates"),
+    checkTableState(admin, "bid_workspaces"),
+    checkTableState(admin, "pricing_desks"),
+    checkTableState(admin, "published_bid_results"),
+    checkTableState(admin, "post_award_contracts"),
+    admin.storage.listBuckets(),
+    checkWorker(),
+  ]);
+
+  const bucketNames = new Set((bucketListRes.data ?? []).map((b) => b.name));
+  const diagnostics = {
+    pythonWorkerOnline,
+    storageReady: {
+      tenderDocuments: bucketNames.has("tender-documents"),
+      complianceVault: bucketNames.has("compliance-vault"),
+    },
+    aiKeysConfigured: {
+      gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      groq: Boolean(process.env.GROQ_API_KEY?.trim()),
+      openrouter: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+      ollama: Boolean(process.env.OLLAMA_BASE_URL?.trim()),
+    },
+  };
 
   const url = new URL(request.url);
   const includeSql = url.searchParams.get("includeSql") === "1";
@@ -80,6 +120,7 @@ export async function GET(request: Request) {
       phases.phase2.ready &&
       phases.phase3.ready &&
       phases.phase4.ready,
+    diagnostics,
     ...(sqlBundle !== null ? { sqlBundle } : {}),
   });
 }

@@ -95,18 +95,25 @@ export async function GET(request: Request) {
 
   let workspaceRow: Record<string, unknown> | null = null;
   let exportLogs: Array<Record<string, unknown>> = [];
+  let matrixRows: Array<{ outcome: string }> = [];
   let needsPhase3Sql = false;
 
   if (targetTender) {
-    const [{ data: ws, error: wsErr }, { data: exps, error: expErr }] = await Promise.all([
-      admin.from("bid_workspaces").select("*").eq("tender_id", targetTender.id).maybeSingle(),
-      admin
-        .from("bid_pack_exports")
-        .select("*")
-        .eq("tender_id", targetTender.id)
-        .order("created_at", { ascending: false })
-        .limit(10),
-    ]);
+    const [{ data: ws, error: wsErr }, { data: exps, error: expErr }, { data: mxRows }] =
+      await Promise.all([
+        admin.from("bid_workspaces").select("*").eq("tender_id", targetTender.id).maybeSingle(),
+        admin
+          .from("bid_pack_exports")
+          .select("*")
+          .eq("tender_id", targetTender.id)
+          .order("created_at", { ascending: false })
+          .limit(10),
+        admin
+          .from("qualification_matrix_items")
+          .select("outcome")
+          .eq("tender_id", targetTender.id),
+      ]);
+    matrixRows = (mxRows ?? []) as Array<{ outcome: string }>;
 
     needsPhase3Sql = Boolean(
       [wsErr, expErr].some(
@@ -173,10 +180,25 @@ export async function GET(request: Request) {
     annexures: annexures.map((a) => ({ fileName: a.fileName, content: a.content })),
   });
 
+  const verifiedCertCount = vaultData.certificates.filter(
+    (c) => c.verification_status === "VERIFIED"
+  ).length;
+
   return NextResponse.json({
     needsPhase3Sql,
     tenders: tenders ?? [],
     products: vaultData.products,
+    qualificationSummary: {
+      total: matrixRows.length,
+      goCount: matrixRows.filter((m) => m.outcome === "GO").length,
+      fixCount: matrixRows.filter((m) => m.outcome === "FIX").length,
+      nogoCount: matrixRows.filter((m) => m.outcome === "NO_GO").length,
+    },
+    vaultReadiness: {
+      verifiedCertCount,
+      totalCertCount: vaultData.certificates.length,
+      msmeCategory: vaultData.companyProfile.msme_category,
+    },
     workspace: {
       tenderId: targetTender?.id ?? null,
       packetMode,

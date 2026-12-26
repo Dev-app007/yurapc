@@ -62,6 +62,11 @@ export function AdminConsole() {
       phase3: { ready: boolean; rowCount: number };
       phase4: { ready: boolean; rowCount: number };
     };
+    diagnostics?: {
+      pythonWorkerOnline: boolean;
+      storageReady: { tenderDocuments: boolean; complianceVault: boolean };
+      aiKeysConfigured: { gemini: boolean; groq: boolean; openrouter: boolean; ollama: boolean };
+    };
   } | null>(null);
   const [setupNotice, setSetupNotice] = useState<string | null>(null);
   const [copyingSql, setCopyingSql] = useState(false);
@@ -77,6 +82,7 @@ export function AdminConsole() {
             supabaseSqlEditorUrl: data.supabaseSqlEditorUrl ?? null,
             allPhasesReady: Boolean(data.allPhasesReady),
             phases: data.phases,
+            diagnostics: data.diagnostics,
           });
         }
       })
@@ -468,6 +474,46 @@ export function AdminConsole() {
                 </div>
               ))}
             </div>
+
+            {setupStatus.diagnostics && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs">
+                <span className="font-semibold text-[var(--text-secondary)]">Runtime Health:</span>
+                <Badge variant={setupStatus.diagnostics.pythonWorkerOnline ? "go" : "fix"}>
+                  <span>
+                    Python OCR Worker:{" "}
+                    {setupStatus.diagnostics.pythonWorkerOnline ? "Online" : "Offline (Relay Active)"}
+                  </span>
+                </Badge>
+                <Badge
+                  variant={
+                    setupStatus.diagnostics.storageReady.tenderDocuments &&
+                    setupStatus.diagnostics.storageReady.complianceVault
+                      ? "go"
+                      : "neutral"
+                  }
+                >
+                  <span>
+                    Private Storage:{" "}
+                    {(setupStatus.diagnostics.storageReady.tenderDocuments ? 1 : 0) +
+                      (setupStatus.diagnostics.storageReady.complianceVault ? 1 : 0)}
+                    /2 Buckets
+                  </span>
+                </Badge>
+                <Badge variant="brand">
+                  <span>
+                    AI Keys:{" "}
+                    {[
+                      setupStatus.diagnostics.aiKeysConfigured.gemini && "Gemini",
+                      setupStatus.diagnostics.aiKeysConfigured.groq && "Groq",
+                      setupStatus.diagnostics.aiKeysConfigured.openrouter && "OpenRouter",
+                      setupStatus.diagnostics.aiKeysConfigured.ollama && "Ollama",
+                    ]
+                      .filter(Boolean)
+                      .join(" • ") || "None (Local Regex Only)"}
+                  </span>
+                </Badge>
+              </div>
+            )}
 
             {!setupStatus.allPhasesReady && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-3 py-2.5 text-xs">
