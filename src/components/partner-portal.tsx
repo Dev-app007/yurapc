@@ -601,9 +601,34 @@ export function PartnerPortalWorkspace() {
                 </div>
 
                 {deal.maf_document_text && (
-                  <pre className="rounded-lg border border-[var(--status-go)]/30 bg-[var(--bg-canvas)] p-3 font-mono text-xs whitespace-pre-wrap">
-                    {deal.maf_document_text}
-                  </pre>
+                  <div className="flex flex-col gap-2 rounded-lg border border-[var(--status-go)]/30 bg-[var(--bg-canvas)] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--status-go)]">
+                        Issued Manufacturer&apos;s Authorisation Form (MAF)
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          const blob = new Blob([deal.maf_document_text ?? ""], {
+                            type: "text/plain;charset=utf-8;",
+                          });
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement("a");
+                          link.href = url;
+                          link.download = `yurapc-maf-${deal.bid_number.replace(/[^A-Za-z0-9._-]/g, "_")}.txt`;
+                          link.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Download MAF Letter</span>
+                      </Button>
+                    </div>
+                    <pre className="font-mono text-xs whitespace-pre-wrap">
+                      {deal.maf_document_text}
+                    </pre>
+                  </div>
                 )}
               </div>
             ))

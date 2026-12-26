@@ -236,21 +236,21 @@ export function AppShell({
   const navItems = useMemo(() => getNavigationItemsForRole(role), [role]);
 
   useEffect(() => {
-    if (!commandOpen || role === "si_partner" || liveSearchTenders.length > 0) return;
+    if (!commandOpen || role === "si_partner") return;
     fetch("/api/tenders")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!Array.isArray(data?.tenders)) return;
         setLiveSearchTenders(
-          data.tenders.slice(0, 25).map((t: Record<string, unknown>) => ({
+          data.tenders.slice(0, 30).map((t: Record<string, unknown>) => ({
             label: `${String(t.bid_number ?? "")} — ${String(t.title ?? "")}`,
-            href: "/workspace/tenders",
+            href: t.id ? `/workspace/qualification?tenderId=${t.id}` : "/workspace/tenders",
             tag: `${String(t.portal_name ?? "")} • ${String(t.stage ?? "New")}`,
           }))
         );
       })
       .catch(() => {});
-  }, [commandOpen, role, liveSearchTenders.length]);
+  }, [commandOpen, role]);
 
   const filteredSearchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
