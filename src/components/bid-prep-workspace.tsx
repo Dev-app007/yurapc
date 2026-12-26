@@ -7,10 +7,12 @@ import {
   Archive,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   FileCheck2,
   FileText,
   Lock,
   Plus,
+  Printer,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -799,11 +801,37 @@ export function BidPrepWorkspace() {
               ))}
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-3">
             {annexures[activeAnnexureIdx] && (
-              <pre className="max-h-72 overflow-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 font-mono text-xs whitespace-pre-wrap">
-                {annexures[activeAnnexureIdx].content}
-              </pre>
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono text-[var(--text-secondary)]">
+                    File: <strong>{annexures[activeAnnexureIdx].fileName}</strong>
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        navigator.clipboard.writeText(annexures[activeAnnexureIdx].content);
+                        setStatusMessage(
+                          `Copied ${annexures[activeAnnexureIdx].fileName} to clipboard.`
+                        );
+                      }}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy Annexure</span>
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => window.print()}>
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Print Pack Brief</span>
+                    </Button>
+                  </div>
+                </div>
+                <pre className="max-h-72 overflow-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 font-mono text-xs whitespace-pre-wrap">
+                  {annexures[activeAnnexureIdx].content}
+                </pre>
+              </>
             )}
           </CardContent>
         </Card>

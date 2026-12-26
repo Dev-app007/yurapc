@@ -10,7 +10,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Bell,
@@ -127,12 +127,17 @@ export function AppShell({
   supabaseStatus: SupabaseConnectionStatus;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeResultIdx, setActiveResultIdx] = useState(0);
   const [liveUser, setLiveUser] = useState<LiveUserInfo | null>(null);
   const [alertCount, setAlertCount] = useState<number>(0);
   const [liveSearchTenders, setLiveSearchTenders] = useState<
+    Array<{ label: string; href: string; tag: string }>
+  >([]);
+  const [liveSearchRivals, setLiveSearchRivals] = useState<
     Array<{ label: string; href: string; tag: string }>
   >([]);
 
@@ -250,6 +255,27 @@ export function AppShell({
         );
       })
       .catch(() => {});
+    fetch("/api/rivals")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        const brandEntries = Array.isArray(data.brandInsights)
+          ? data.brandInsights.slice(0, 12).map((b: Record<string, unknown>) => ({
+              label: `OEM Brand: ${String(b.brandName ?? "")}`,
+              href: "/workspace/rivals",
+              tag: `${String(b.winRateDisplay ?? "")} wins`,
+            }))
+          : [];
+        const buyerEntries = Array.isArray(data.buyerInsights)
+          ? data.buyerInsights.slice(0, 12).map((b: Record<string, unknown>) => ({
+              label: `Buyer: ${String(b.buyerName ?? "")} (${String(b.stateCode ?? "IN")})`,
+              href: "/workspace/rivals",
+              tag: `${String(b.distinctTenders ?? 0)} bid(s)`,
+            }))
+          : [];
+        setLiveSearchRivals([...brandEntries, ...buyerEntries]);
+      })
+      .catch(() => {});
   }, [commandOpen, role]);
 
   const filteredSearchResults = useMemo(() => {
@@ -261,14 +287,18 @@ export function AppShell({
     }));
     const combined = [
       ...navMatches,
-      ...(role === "si_partner" ? [] : [...liveSearchTenders, ...QUICK_SEARCH_CATALOGUE]),
+      ...(role === "si_partner"
+        ? []
+        : [...liveSearchTenders, ...liveSearchRivals, ...QUICK_SEARCH_CATALOGUE]),
     ];
-    if (!q) return combined.slice(0, 8);
-    return combined.filter(
-      (entry) =>
-        entry.label.toLowerCase().includes(q) || entry.tag.toLowerCase().includes(q)
-    );
-  }, [navItems, role, searchQuery, liveSearchTenders]);
+    if (!q) return combined.slice(0, 10);
+    return combined
+      .filter(
+        (entry) =>
+          entry.label.toLowerCase().includes(q) || entry.tag.toLowerCase().includes(q)
+      )
+      .slice(0, 15);
+  }, [navItems, role, searchQuery, liveSearchTenders, liveSearchRivals]);
 
   const groupedSections: Array<{ key: NavItem["section"]; title: string }> = [
     { key: "workspace", title: "Bid Operations" },
@@ -532,8 +562,31 @@ export function AppShell({
                 type="text"
                 autoFocus
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Jump to screen, YURAPC product, or source rule..."
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setActiveResultIdx(0);
+                }}
+                onKeyDown={(e) => {
+                  if (filteredSearchResults.length === 0) return;
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setActiveResultIdx((i) => (i + 1) % filteredSearchResults.length);
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setActiveResultIdx((i) =>
+                      (i - 1 + filteredSearchResults.length) % filteredSearchResults.length
+                    );
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    const picked = filteredSearchResults[activeResultIdx] ?? filteredSearchResults[0];
+                    if (picked) {
+                      setCommandOpen(false);
+                      setSearchQuery("");
+                      router.push(picked.href);
+                    }
+                  }
+                }}
+                placeholder="Jump to screen, tender, buyer, OEM brand, or YURAPC model..."
                 className="w-full bg-transparent text-sm focus:outline-none"
               />
               <button
@@ -547,18 +600,24 @@ export function AppShell({
             <div className="max-h-80 overflow-y-auto p-2">
               {filteredSearchResults.length === 0 ? (
                 <p className="p-4 text-center text-sm text-[var(--text-secondary)]">
-                  No matching screens or products for your current role.
+                  No matching screens, buyers, or products for your current role.
                 </p>
               ) : (
                 filteredSearchResults.map((entry, idx) => (
                   <Link
                     key={`${entry.href}-${idx}`}
                     href={entry.href}
+                    onMouseEnter={() => setActiveResultIdx(idx)}
                     onClick={() => {
                       setCommandOpen(false);
                       setSearchQuery("");
                     }}
-                    className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-[var(--bg-muted)]"
+                    className={cn(
+                      "flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors",
+                      idx === activeResultIdx
+                        ? "bg-[var(--brand-blue)]/12 text-[var(--text-primary)]"
+                        : "hover:bg-[var(--bg-muted)]"
+                    )}
                   >
                     <span className="flex items-center gap-2 font-medium">
                       <Sparkles className="h-3.5 w-3.5 text-[var(--brand-blue)]" />
@@ -568,6 +627,10 @@ export function AppShell({
                   </Link>
                 ))
               )}
+            </div>
+            <div className="flex items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-1.5 text-[11px] text-[var(--text-secondary)]">
+              <span>↑↓ Navigate • Enter Open • Esc Close</span>
+              <span>Role: {ROLE_DEFINITIONS[role].label}</span>
             </div>
           </div>
         </div>
