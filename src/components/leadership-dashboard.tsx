@@ -366,6 +366,58 @@ export function LeadershipDashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Root-Cause Disqualification Categories */}
+      {metrics.disqualificationThemes && metrics.disqualificationThemes.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base">
+              Published Disqualification Root-Cause Categories (n ={" "}
+              {metrics.disqualificationThemes[0]?.totalDisqualified ?? 0} Disqualified Bids)
+            </CardTitle>
+            <Link href="/workspace/rules-rejections">
+              <Button size="sm" variant="secondary">
+                Inspect Rules &amp; Sync Queue →
+              </Button>
+            </Link>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {metrics.disqualificationThemes.map((theme) => (
+              <div
+                key={theme.category}
+                className="flex flex-col justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-xs"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="brand">
+                      <span className="uppercase">{theme.category}</span>
+                    </Badge>
+                    <span className="tabular-nums font-mono font-bold text-[var(--status-nogo)]">
+                      {theme.count} bid(s) • {theme.shareDisplay}
+                    </span>
+                  </div>
+                  {theme.selfAffectedCount > 0 && (
+                    <Badge variant="nogo" className="mt-2">
+                      <span>YURAPC affected: n = {theme.selfAffectedCount}</span>
+                    </Badge>
+                  )}
+                  {theme.sampleReasons.length > 0 && (
+                    <p className="mt-2 line-clamp-2 text-[11px] text-[var(--text-secondary)]">
+                      e.g. {theme.sampleReasons[0]}
+                    </p>
+                  )}
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--status-nogo)]/75 transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.round(theme.sharePct))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

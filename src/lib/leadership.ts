@@ -1,5 +1,6 @@
 import { formatInrLakhCrore } from "./formatters";
 import {
+  inferRuleProposalFromRejection,
   summarizePostAwardPortfolio,
   type PostAwardContractRecord,
   type PostAwardPortfolioSummary,
@@ -40,6 +41,16 @@ export interface ReasonCountItem {
   count: number;
 }
 
+export interface DisqualificationThemeItem {
+  category: string;
+  count: number;
+  totalDisqualified: number;
+  sharePct: number;
+  shareDisplay: string;
+  selfAffectedCount: number;
+  sampleReasons: string[];
+}
+
 export interface LeadershipMetricsSummary {
   totalTenders: number;
   activePipelineCount: number;
@@ -57,6 +68,7 @@ export interface LeadershipMetricsSummary {
   winRateDisplay: string;
   stageBreakdown: StageDistributionItem[];
   lossAndSkipReasons: ReasonCountItem[];
+  disqualificationThemes: DisqualificationThemeItem[];
   postAwardSummary: PostAwardPortfolioSummary;
   verifiedCertCount: number;
   totalCertCount: number;
@@ -154,21 +166,63 @@ export function computeLeadershipMetrics(params: {
       });
     }
   }
+  const themeMap = new Map<
+    string,
+    { count: number; selfAffectedCount: number; sampleReasons: Set<string> }
+  >();
+  let totalDisqualifiedWithReason = 0;
+
   for (const r of publishedResults) {
     if (!r.technical_qualified && r.rejection_reason?.trim()) {
-      const key = `${r.rejection_reason.trim()} (${r.bidder_name})`;
-      const prev = reasonMap.get(key);
-      reasonMap.set(key, {
-        reason: key,
+      const cleanReason = r.rejection_reason.trim();
+      const prev = reasonMap.get(cleanReason);
+      reasonMap.set(cleanReason, {
+        reason: cleanReason,
         source: "Published Disqualification",
         count: (prev?.count ?? 0) + 1,
       });
+
+      totalDisqualifiedWithReason += 1;
+      const inferred = inferRuleProposalFromRejection(cleanReason);
+      const bucket = themeMap.get(inferred.category) ?? {
+        count: 0,
+        selfAffectedCount: 0,
+        sampleReasons: new Set<string>(),
+      };
+      bucket.count += 1;
+      if (isYurapcSelfBidder(r.bidder_name)) {
+        bucket.selfAffectedCount += 1;
+      }
+      if (bucket.sampleReasons.size < 2) {
+        bucket.sampleReasons.add(cleanReason);
+      }
+      themeMap.set(inferred.category, bucket);
     }
   }
 
   const lossAndSkipReasons = Array.from(reasonMap.values()).sort(
     (a, b) => b.count - a.count
   );
+
+  const disqualificationThemes: DisqualificationThemeItem[] = Array.from(
+    themeMap.entries()
+  )
+    .map(([category, info]) => {
+      const sharePct =
+        totalDisqualifiedWithReason > 0
+          ? Math.round((info.count / totalDisqualifiedWithReason) * 1000) / 10
+          : 0;
+      return {
+        category,
+        count: info.count,
+        totalDisqualified: totalDisqualifiedWithReason,
+        sharePct,
+        shareDisplay: formatRateWithSampleSize(sharePct, totalDisqualifiedWithReason),
+        selfAffectedCount: info.selfAffectedCount,
+        sampleReasons: Array.from(info.sampleReasons),
+      };
+    })
+    .sort((a, b) => b.count - a.count);
 
   const postAwardSummary = summarizePostAwardPortfolio(contracts);
   const verifiedCertCount = certificates.filter(
@@ -200,6 +254,7 @@ export function computeLeadershipMetrics(params: {
     winRateDisplay: formatRateWithSampleSize(winRatePct, winSampleSize),
     stageBreakdown,
     lossAndSkipReasons,
+    disqualificationThemes,
     postAwardSummary,
     verifiedCertCount,
     totalCertCount: certificates.length,
