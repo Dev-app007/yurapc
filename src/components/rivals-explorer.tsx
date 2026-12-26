@@ -55,6 +55,7 @@ export function RivalsExplorer() {
   const [rejectionReason, setRejectionReason] = useState("");
 
   const [saving, setSaving] = useState(false);
+  const [showAllProfiles, setShowAllProfiles] = useState(false);
   const [showAllLedger, setShowAllLedger] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -265,7 +266,7 @@ export function RivalsExplorer() {
 
       {/* YURAPC Self Benchmark Banner (matched by YURATECH / YURAPC) */}
       {yurapcSelfSummaries.length > 0 && (
-        <Card className="border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/[0.04]">
+        <Card className="border-[var(--brand-blue)]/35 bg-gradient-to-r from-[var(--brand-blue)]/[0.06] via-[var(--bg-surface)] to-[var(--bg-surface)] shadow-[var(--shadow-card)]">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <Award className="h-4 w-4 text-[var(--brand-blue)]" />
@@ -349,6 +350,15 @@ export function RivalsExplorer() {
               <Download className="h-3.5 w-3.5" />
               <span>Export CSV</span>
             </Button>
+            {rivalProfiles.length > 25 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setShowAllProfiles((v) => !v)}
+              >
+                {showAllProfiles ? "Top 25" : `All ${rivalProfiles.length} Profiles`}
+              </Button>
+            )}
           </div>
         </CardHeader>
 
@@ -376,7 +386,7 @@ export function RivalsExplorer() {
                   </td>
                 </tr>
               )}
-              {rivalProfiles.map((profile) => (
+              {(showAllProfiles ? rivalProfiles : rivalProfiles.slice(0, 25)).map((profile) => (
                 <tr key={profile.bidderName} className="align-top hover:bg-[var(--bg-muted)]/30">
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-1.5 font-bold text-[var(--text-primary)]">

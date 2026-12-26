@@ -81,16 +81,25 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-5 py-6">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--brand-blue)] hover:underline"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Back to Action Center
-      </Link>
+    <div className="mx-auto flex max-w-md flex-col gap-5 py-8">
+      <div className="flex items-center justify-between">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--brand-blue)] hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Action Center
+        </Link>
+        <div className="flex items-center gap-2">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#e5a910] bg-[#0f172a] text-xs font-extrabold">
+            <span className="text-[#4c8df6]">Y</span>
+            <span className="text-[#f5c518]">P</span>
+          </div>
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">YURAPC</span>
+        </div>
+      </div>
 
-      <Card>
+      <Card className="shadow-[var(--shadow-elevated)]">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-[var(--brand-blue)]" />

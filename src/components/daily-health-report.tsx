@@ -202,41 +202,43 @@ export function DailyHealthReportView() {
 
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-[var(--text-secondary)]">Received ({dateIst} IST)</p>
-            <p className="mt-1 text-2xl font-bold">{report?.totalReceived ?? 0}</p>
+            <p className="mt-1.5 tabular-nums text-2xl font-bold tracking-tight">
+              {report?.totalReceived ?? 0}
+            </p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-[var(--text-secondary)]">Matched Tenders</p>
-            <p className="mt-1 text-2xl font-bold text-[var(--status-go)]">
+            <p className="mt-1.5 tabular-nums text-2xl font-bold tracking-tight text-[var(--status-go)]">
               {report?.totalMatched ?? 0}
             </p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-[var(--text-secondary)]">Duplicates Blocked</p>
-            <p className="mt-1 text-2xl font-bold text-[var(--brand-blue)]">
+            <p className="mt-1.5 tabular-nums text-2xl font-bold tracking-tight text-[var(--brand-blue)]">
               {report?.totalDuplicates ?? 0}
             </p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-[var(--text-secondary)]">Ignored (Exclusions)</p>
-            <p className="mt-1 text-2xl font-bold text-[var(--text-secondary)]">
+            <p className="mt-1.5 tabular-nums text-2xl font-bold tracking-tight text-[var(--text-secondary)]">
               {report?.totalIgnored ?? 0}
             </p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-[var(--text-secondary)]">Failed Sources</p>
             <p
-              className={`mt-1 text-2xl font-bold ${
+              className={`mt-1.5 tabular-nums text-2xl font-bold tracking-tight ${
                 report?.hasRedAlert ? "text-[var(--status-nogo)]" : "text-[var(--status-go)]"
               }`}
             >
