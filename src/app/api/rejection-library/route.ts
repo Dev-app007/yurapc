@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  inferRuleProposalFromRejection,
   validateRejectionRuleApproval,
   type RejectionApprovalStatus,
 } from "@/lib/post-award-rejections";
+import { isYurapcSelfBidder } from "@/lib/rivals";
 import { ALL_INTERNAL_ROLES } from "@/lib/roles";
 import { requireRole } from "@/lib/server-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const ReviewRejectionSchema = z.object({
-  action: z.enum(["review", "create"]).default("review"),
+  action: z.enum(["review", "create", "sync_from_results"]).default("review"),
   rejectionId: z.number().int().positive().optional(),
   nextStatus: z.enum(["HUMAN_APPROVED", "DISMISSED"]).optional(),
   portalName: z.string().optional(),
@@ -110,6 +112,92 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: insErr.message }, { status: 500 });
     }
     return NextResponse.json({ ok: true, rejection: inserted });
+  }
+
+  if (data.action === "sync_from_results") {
+    const [{ data: disqRows, error: disqErr }, { data: existingRej, error: rejErr }] =
+      await Promise.all([
+        admin
+          .from("published_bid_results")
+          .select("portal_name, bid_number, bidder_name, rejection_reason, is_sample_data")
+          .eq("technical_qualified", false)
+          .limit(500),
+        admin
+          .from("rejection_library")
+          .select("portal_name, bid_number, bidder_name")
+          .limit(1000),
+      ]);
+
+    const missing = Boolean(
+      (disqErr &&
+        (disqErr.message.includes("schema cache") || disqErr.message.includes("does not exist"))) ||
+        (rejErr &&
+          (rejErr.message.includes("schema cache") || rejErr.message.includes("does not exist")))
+    );
+    if (missing) {
+      return NextResponse.json(
+        { error: "Phases 2–4 tables must be active before syncing disqualifications." },
+        { status: 400 }
+      );
+    }
+    if (disqErr || rejErr) {
+      return NextResponse.json(
+        { error: disqErr?.message ?? rejErr?.message ?? "Sync failed." },
+        { status: 500 }
+      );
+    }
+
+    const seen = new Set(
+      (existingRej ?? []).map((r) =>
+        `${r.portal_name}::${r.bid_number}::${r.bidder_name}`.toLowerCase()
+      )
+    );
+
+    const sortedRows = [...(disqRows ?? [])].sort((a, b) => {
+      const aSelf = isYurapcSelfBidder(a.bidder_name) ? 0 : 1;
+      const bSelf = isYurapcSelfBidder(b.bidder_name) ? 0 : 1;
+      return aSelf - bSelf;
+    });
+
+    const toInsert: Array<Record<string, unknown>> = [];
+    for (const row of sortedRows) {
+      const reason = String(row.rejection_reason ?? "").trim() || "Technical disqualification";
+      const key = `${row.portal_name}::${row.bid_number}::${row.bidder_name}`.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const inferred = inferRuleProposalFromRejection(reason);
+      toInsert.push({
+        portal_name: row.portal_name,
+        bid_number: row.bid_number,
+        bidder_name: row.bidder_name,
+        rule_category: inferred.category,
+        rejection_reason: reason,
+        proposed_rule_key: inferred.ruleKey,
+        proposed_rule_patch: {
+          auditCheckpoint: inferred.category,
+          requiresHumanVerification: true,
+        },
+        approval_status: "PENDING_REVIEW",
+        is_sample_data: Boolean(row.is_sample_data),
+      });
+    }
+
+    if (toInsert.length > 0) {
+      const { error: insErr } = await admin.from("rejection_library").insert(toInsert);
+      if (insErr) {
+        return NextResponse.json({ error: insErr.message }, { status: 500 });
+      }
+      await admin.from("audit_logs").insert({
+        actor_user_id: auth.profile.userId,
+        actor_role: auth.profile.role,
+        action: "REJECTION_LIBRARY_SYNCED",
+        entity_type: "rejection_library",
+        entity_id: "batch",
+        summary: `Synced ${toInsert.length} disqualification case(s) from published results (all PENDING_REVIEW).`,
+      });
+    }
+
+    return NextResponse.json({ ok: true, syncedCount: toInsert.length });
   }
 
   // Action = "review" (Approve & Apply Rule Patch OR Dismiss)

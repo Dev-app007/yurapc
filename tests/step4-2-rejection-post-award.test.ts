@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evaluatePostAwardContractHealth,
+  inferRuleProposalFromRejection,
   summarizePostAwardPortfolio,
   validateEmdRefundUpdate,
   validateRejectionRuleApproval,
@@ -67,5 +68,20 @@ describe("Phase 4 Step 4.2 — Human-Gated Rejection Library & Post-Award/EMD Tr
     );
     expect(expiringHealth.epbgExpiringSoon).toBe(true);
     expect(expiringHealth.pendingEmdInr).toBe(125000);
+  });
+
+  it("maps published technical rejection strings to the right eligibility rule categories", () => {
+    expect(inferRuleProposalFromRejection("Missing BIS CRS certificate")).toEqual({
+      category: "certification",
+      ruleKey: "rule_certificates_verified",
+    });
+    expect(inferRuleProposalFromRejection("MII Class-I CA UDIN missing")).toEqual({
+      category: "mii",
+      ruleKey: "rule_mii_local_content",
+    });
+    expect(inferRuleProposalFromRejection("OEM MAF format incomplete")).toEqual({
+      category: "oem_auth",
+      ruleKey: "rule_oem_authorisation",
+    });
   });
 });

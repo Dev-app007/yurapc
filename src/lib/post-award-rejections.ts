@@ -57,6 +57,35 @@ export interface PostAwardPortfolioSummary {
 }
 
 /**
+ * Infer eligibility rule category and target rule key from a published disqualification reason.
+ */
+export function inferRuleProposalFromRejection(reason: string): {
+  category: EligibilityRuleCategory;
+  ruleKey: string;
+} {
+  const lower = reason.toLowerCase();
+  if (/(bis|iso|ce|rohs|ul|bee|cert|registration|expired)/i.test(lower)) {
+    return { category: "certification", ruleKey: "rule_certificates_verified" };
+  }
+  if (/(mii|make in india|local content|udin)/i.test(lower)) {
+    return { category: "mii", ruleKey: "rule_mii_local_content" };
+  }
+  if (/(msme|udyam|mse)/i.test(lower)) {
+    return { category: "msme", ruleKey: "rule_msme_preference" };
+  }
+  if (/(turnover|balance sheet|ca certificate)/i.test(lower)) {
+    return { category: "turnover", ruleKey: "rule_annual_turnover" };
+  }
+  if (/(maf|oem author)/i.test(lower)) {
+    return { category: "oem_auth", ruleKey: "rule_oem_authorisation" };
+  }
+  if (/(emd|earnest)/i.test(lower)) {
+    return { category: "emd", ruleKey: "rule_emd_exemption" };
+  }
+  return { category: "experience", ruleKey: "rule_past_performance" };
+}
+
+/**
  * Guardrail: Rejection Library items NEVER update eligibility rules automatically.
  * Rule patches can only apply after explicit human approval, and Rule #4 (`FIX`) cannot be weakened.
  */

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseInrAmount } from "@/lib/ingestion";
+import { inferRuleProposalFromRejection } from "@/lib/post-award-rejections";
 import {
   aggregateRivalProfiles,
   computeGapToL1Percent,
@@ -29,41 +30,6 @@ const SingleResultSchema = z.object({
   rejectionReason: z.string().optional(),
   resultDate: z.string().optional(),
 });
-
-function inferRuleProposalFromRejection(reason: string): {
-  category:
-    | "certification"
-    | "msme"
-    | "mii"
-    | "turnover"
-    | "experience"
-    | "oem_auth"
-    | "delivery"
-    | "emd"
-    | "restrictive";
-  ruleKey: string;
-} {
-  const lower = reason.toLowerCase();
-  if (/(bis|iso|ce|rohs|ul|bee|cert|registration|expired)/i.test(lower)) {
-    return { category: "certification", ruleKey: "rule_certificates_verified" };
-  }
-  if (/(mii|make in india|local content|udin)/i.test(lower)) {
-    return { category: "mii", ruleKey: "rule_mii_local_content" };
-  }
-  if (/(msme|udyam|mse)/i.test(lower)) {
-    return { category: "msme", ruleKey: "rule_msme_preference" };
-  }
-  if (/(turnover|balance sheet|ca certificate)/i.test(lower)) {
-    return { category: "turnover", ruleKey: "rule_annual_turnover" };
-  }
-  if (/(maf|oem author)/i.test(lower)) {
-    return { category: "oem_auth", ruleKey: "rule_oem_authorisation" };
-  }
-  if (/(emd|earnest)/i.test(lower)) {
-    return { category: "emd", ruleKey: "rule_emd_exemption" };
-  }
-  return { category: "experience", ruleKey: "rule_past_performance" };
-}
 
 export async function GET() {
   const auth = await requireRole(ALL_INTERNAL_ROLES);

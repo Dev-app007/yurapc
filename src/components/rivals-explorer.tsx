@@ -55,6 +55,7 @@ export function RivalsExplorer() {
   const [rejectionReason, setRejectionReason] = useState("");
 
   const [saving, setSaving] = useState(false);
+  const [showAllLedger, setShowAllLedger] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -379,7 +380,14 @@ export function RivalsExplorer() {
                 <tr key={profile.bidderName} className="align-top hover:bg-[var(--bg-muted)]/30">
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-1.5 font-bold text-[var(--text-primary)]">
-                      <span>{profile.bidderName}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSearchFilter(profile.bidderName)}
+                        className="text-left hover:text-[var(--brand-blue)] hover:underline"
+                        title="Filter ledger by this bidder"
+                      >
+                        {profile.bidderName}
+                      </button>
                       {isYurapcSelfBidder(profile.bidderName) && (
                         <Badge variant="brand">
                           <span>Our Bid</span>
@@ -592,13 +600,29 @@ export function RivalsExplorer() {
 
       {/* Raw Published Result Ledger */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">
             Imported Published Results Ledger ({filteredResults.length})
           </CardTitle>
+          <div className="flex items-center gap-2">
+            {searchFilter && (
+              <Button size="sm" variant="ghost" onClick={() => setSearchFilter("")}>
+                Clear Bidder Filter ({searchFilter})
+              </Button>
+            )}
+            {filteredResults.length > 40 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setShowAllLedger((prev) => !prev)}
+              >
+                {showAllLedger ? "Show Top 40" : `Show All ${filteredResults.length} Rows`}
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="divide-y divide-[var(--border-subtle)] p-0 text-xs">
-          {filteredResults.map((row) => (
+          {(showAllLedger ? filteredResults : filteredResults.slice(0, 40)).map((row) => (
             <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Download,
   Lock,
+  RefreshCw,
   Save,
   Scale,
   ShieldAlert,
@@ -15,6 +16,7 @@ import { useBidCommandShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { downloadCsvFile } from "@/lib/csv-download";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PhaseSqlBanner } from "@/components/ui/phase-sql-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DEFAULT_ELIGIBILITY_RULES, type EligibilityRuleRecord } from "@/lib/qualification";
@@ -130,6 +132,35 @@ export function RulesWorkspace() {
               json.updatedRuleVersion ? ` (v${json.updatedRuleVersion})` : ""
             }.`
           : `Dismissed rejection proposal "${rej.bid_number}".`
+      );
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  const handleSyncFromResults = async () => {
+    if (!canEditRules) return;
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setSavingKey("sync");
+    try {
+      const res = await fetch("/api/rejection-library", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync_from_results" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorBanner(json.error ?? "Failed to sync disqualifications.");
+        return;
+      }
+      const listRes = await fetch("/api/rejection-library");
+      const listJson = await listRes.json().catch(() => null);
+      if (listRes.ok && listJson) {
+        setRejections((listJson.rejections ?? []) as RejectionLibraryRecord[]);
+      }
+      setStatusMessage(
+        `Synced ${json.syncedCount ?? 0} new disqualification case(s) from published GeM/CPPP results (all queued as PENDING_REVIEW for human approval).`
       );
     } finally {
       setSavingKey(null);
@@ -338,8 +369,8 @@ export function RulesWorkspace() {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between gap-2 text-base">
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
             <span>
               Disqualification &amp; Rejection Library ({rejections.length} Learned Cases)
             </span>
@@ -347,6 +378,19 @@ export function RulesWorkspace() {
               <span>Human Approval Required Before Rule Update</span>
             </Badge>
           </CardTitle>
+          {canEditRules && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={savingKey === "sync"}
+              onClick={handleSyncFromResults}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>
+                {savingKey === "sync" ? "Syncing..." : "Sync Disqualifications from Results"}
+              </span>
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-xs text-[var(--text-secondary)]">
@@ -355,7 +399,16 @@ export function RulesWorkspace() {
             human clicks <strong>Approve &amp; Apply Rule Update</strong>.
           </p>
 
-          <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
+          {rejections.length === 0 ? (
+            <EmptyState
+              icon={Scale}
+              title="No Disqualification Cases Queued for Review"
+              description="Scan your published GeM/CPPP results to pull YURATECH and competitor technical disqualifications into this review queue without modifying any active rule."
+              actionLabel={canEditRules ? "Sync Disqualifications from Results" : undefined}
+              onAction={canEditRules ? handleSyncFromResults : undefined}
+            />
+          ) : (
+            <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
             {rejections.map((rej) => (
               <div
                 key={rej.id}
@@ -423,7 +476,8 @@ export function RulesWorkspace() {
                 </div>
               </div>
             ))}
-          </div>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
