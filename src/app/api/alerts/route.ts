@@ -100,7 +100,7 @@ export async function GET() {
       .eq("deal_status", "MAF_REQUESTED")
       .order("maf_sla_due_at", { ascending: true, nullsFirst: false })
       .limit(5),
-    admin.from("published_results").select("id", { count: "exact", head: true }),
+    admin.from("published_bid_results").select("id", { count: "exact", head: true }),
   ]);
 
   if (aErr) {
