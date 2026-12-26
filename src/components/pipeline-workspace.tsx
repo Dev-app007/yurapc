@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore 
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   Bookmark,
   CheckCircle2,
   Clock,
   Download,
+  ExternalLink,
   FileDiff,
   Kanban,
   ListFilter,
@@ -16,6 +18,7 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
+  X,
   XCircle,
 } from "lucide-react";
 import {
@@ -82,6 +85,7 @@ export function PipelineWorkspace() {
   const [skipModalTender, setSkipModalTender] = useState<PipelineTenderRecord | null>(null);
   const [skipReasonDraft, setSkipReasonDraft] = useState("");
   const [skipError, setSkipError] = useState<string | null>(null);
+  const [detailTender, setDetailTender] = useState<PipelineTenderRecord | null>(null);
 
   const nowEpochMinute = useSyncExternalStore<number>(
     subscribeMinuteTick,
@@ -538,9 +542,14 @@ export function PipelineWorkspace() {
                             {t.is_sample_data && <Badge variant="gold">[SAMPLE]</Badge>}
                           </div>
 
-                          <p className="font-semibold leading-snug text-[var(--text-primary)]">
+                          <button
+                            type="button"
+                            onClick={() => setDetailTender(t)}
+                            className="text-left font-semibold leading-snug text-[var(--text-primary)] hover:text-[var(--brand-blue)] hover:underline cursor-pointer"
+                            title="Inspect match reasons, EMD & quick actions"
+                          >
                             {t.title}
-                          </p>
+                          </button>
 
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge
@@ -581,12 +590,20 @@ export function PipelineWorkspace() {
                           )}
 
                           <div className="mt-1 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
-                            <Link
-                              href={`/workspace/qualification?tenderId=${t.id}`}
-                              className="font-semibold text-[var(--brand-blue)] hover:underline"
-                            >
-                              Qualify →
-                            </Link>
+                            <div className="flex items-center gap-2.5">
+                              <Link
+                                href={`/workspace/qualification?tenderId=${t.id}`}
+                                className="font-semibold text-[var(--brand-blue)] hover:underline"
+                              >
+                                Qualify →
+                              </Link>
+                              <Link
+                                href={`/workspace/bid-prep?tenderId=${t.id}`}
+                                className="font-medium text-[var(--text-secondary)] hover:text-[var(--brand-blue)] hover:underline"
+                              >
+                                Prep →
+                              </Link>
+                            </div>
                             <label className="flex items-center gap-1.5">
                               <span className="text-[11px] text-[var(--text-secondary)]">Stage:</span>
                               <select
@@ -643,7 +660,13 @@ export function PipelineWorkspace() {
                         <p className="font-mono text-[var(--text-secondary)]">{t.bid_number}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <p className="font-semibold">{t.title}</p>
+                        <button
+                          type="button"
+                          onClick={() => setDetailTender(t)}
+                          className="text-left font-semibold text-[var(--text-primary)] hover:text-[var(--brand-blue)] hover:underline cursor-pointer"
+                        >
+                          {t.title}
+                        </button>
                         <p className="text-[var(--text-secondary)]">
                           {t.buyer_name} {t.state_code ? `• ${t.state_code}` : ""}
                         </p>
@@ -700,6 +723,12 @@ export function PipelineWorkspace() {
                             className="font-semibold text-[var(--brand-blue)] hover:underline whitespace-nowrap"
                           >
                             Qualify →
+                          </Link>
+                          <Link
+                            href={`/workspace/bid-prep?tenderId=${t.id}`}
+                            className="font-medium text-[var(--text-secondary)] hover:text-[var(--brand-blue)] hover:underline whitespace-nowrap"
+                          >
+                            Prep →
                           </Link>
                         </div>
                       </td>
@@ -767,6 +796,149 @@ export function PipelineWorkspace() {
                 >
                   {busy ? "Saving..." : "Confirm Skip"}
                 </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Quick Tender Detail Modal */}
+      {detailTender && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Tender Details ${detailTender.bid_number}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDetailTender(null);
+          }}
+        >
+          <Card className="animate-dialog-in w-full max-w-2xl shadow-[var(--shadow-elevated)]">
+            <CardHeader className="flex flex-row items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={getStageBadgeVariant(detailTender.stage)}>
+                    <span>{detailTender.stage}</span>
+                  </Badge>
+                  <Badge variant="neutral">
+                    <span>
+                      {detailTender.portal_name} • {detailTender.bid_number}
+                    </span>
+                  </Badge>
+                  {detailTender.corrigendum_count > 0 && (
+                    <Badge variant="gold">
+                      <FileDiff className="h-3 w-3" />
+                      <span>{detailTender.corrigendum_count} Corrigenda</span>
+                    </Badge>
+                  )}
+                </div>
+                <CardTitle className="mt-2 text-base">{detailTender.title}</CardTitle>
+              </div>
+              <button
+                type="button"
+                aria-label="Close tender details"
+                onClick={() => setDetailTender(null)}
+                className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4 text-xs">
+              <div className="grid gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 sm:grid-cols-2">
+                <div>
+                  <span className="text-[var(--text-secondary)]">Buyer &amp; State:</span>{" "}
+                  <strong>
+                    {detailTender.buyer_name} ({detailTender.state_code || "IN"})
+                  </strong>
+                  {detailTender.department_name && (
+                    <p className="mt-0.5 text-[var(--text-secondary)]">
+                      Dept: {detailTender.department_name}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <span className="text-[var(--text-secondary)]">Closing (IST):</span>{" "}
+                  <strong className="font-mono">{formatIstDateTime(detailTender.closing_at)}</strong>
+                  <p className="mt-0.5 text-[var(--text-secondary)]">
+                    Value: <strong>{formatInrLakhCrore(detailTender.estimated_value_inr)}</strong>{" "}
+                    • EMD:{" "}
+                    <strong>
+                      {detailTender.emd_amount_inr !== null && detailTender.emd_amount_inr !== undefined
+                        ? formatInrLakhCrore(detailTender.emd_amount_inr)
+                        : "Check PDF"}
+                    </strong>
+                  </p>
+                </div>
+              </div>
+
+              {detailTender.matched_products?.length > 0 && (
+                <div>
+                  <p className="mb-1.5 font-semibold text-[var(--text-primary)]">
+                    Matched YURAPC Models ({detailTender.match_score}% Match Score)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {detailTender.matched_products.map((model) => (
+                      <Badge key={model} variant="brand">
+                        <span>{model}</span>
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <p className="mb-1.5 font-semibold text-[var(--text-primary)]">
+                  Explainable Match Reasons
+                </p>
+                {Array.isArray(detailTender.match_reasons) && detailTender.match_reasons.length > 0 ? (
+                  <ul className="flex flex-col gap-1.5">
+                    {detailTender.match_reasons.map((r, i) => (
+                      <li
+                        key={i}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5"
+                      >
+                        <span>{r.message}</span>
+                        <Badge variant={r.impact === "+" ? "go" : r.impact === "block" ? "nogo" : "fix"}>
+                          <span>
+                            {r.impact === "+" ? `+${r.points}` : r.impact === "block" ? "Blocked" : r.points}
+                          </span>
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[var(--text-secondary)]">
+                    No explicit rule-match flags logged for this tender yet.
+                  </p>
+                )}
+              </div>
+
+              {detailTender.stage === "Skipped" && detailTender.skip_reason && (
+                <div className="rounded-lg border border-[var(--status-nogo)]/30 bg-[var(--status-nogo-bg)] px-3 py-2 text-[var(--status-nogo)]">
+                  <strong>Skip Reason:</strong> {detailTender.skip_reason}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+                <Link href={`/workspace/qualification?tenderId=${detailTender.id}`}>
+                  <Button size="sm">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Open Qualification &amp; Matrix</span>
+                  </Button>
+                </Link>
+                <Link href={`/workspace/bid-prep?tenderId=${detailTender.id}`}>
+                  <Button size="sm" variant="secondary">
+                    <ArrowRight className="h-3.5 w-3.5" />
+                    <span>Open Bid Prep &amp; ZIP</span>
+                  </Button>
+                </Link>
+                {(role === "leadership" || role === "finance") && (
+                  <Link href={`/workspace/pricing?tenderId=${detailTender.id}`}>
+                    <Button size="sm" variant="secondary">
+                      <span>Open Pricing Desk</span>
+                    </Button>
+                  </Link>
+                )}
               </div>
             </CardContent>
           </Card>
